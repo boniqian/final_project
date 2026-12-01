@@ -1,27 +1,35 @@
-import streamlit as st
 
 import U1358020
 import U1358025
 import database
 
-# 建立資料庫
-database.create_table()
 
-# 網頁標題
-st.title("苗栗南苗道路通報系統")
+def main():
+    database.create_table()
 
-# 功能選單
-menu = st.sidebar.selectbox(
-    "功能選單",
-    ["道路問題通報", "通報紀錄"]
-)
+    while True:
+        print("\n============================")
+        print("    苗栗南苗道路通報系統")
+        print("============================")
+        print("1. 道路問題通報")
+        print("2. 查看通報紀錄")
+        print("3. 結束程式")
 
-# 呼叫組員 A 的程式
-if menu == "道路問題通報":
+        choice = input("請選擇功能：").strip()
 
-    report.show_report()
+        if choice == "1":
+            U1358020.show_report()
 
-# 呼叫組員 B 的程式
-elif menu == "通報紀錄":
+        elif choice == "2":
+            U1358025.show_records()
 
-    records.show_records()
+        elif choice == "3":
+            print("感謝使用道路通報系統！")
+            break
+
+        else:
+            print("輸入錯誤，請重新選擇！")
+
+
+if __name__ == "__main__":
+    main()
