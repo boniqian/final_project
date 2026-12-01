@@ -17,3 +17,5 @@ def show_records():
         print(f"詳細描述：{report[3]}")
         print(f"通報時間：{report[4]}")
         print("-" * 35)
+
+    print(f"目前共有 {len(reports)} 筆通報紀錄。")
