@@ -1,62 +1,44 @@
 
-import sqlite3
-from datetime import datetime, timezone, timedelta
-from pathlib import Path
+# 路況通報資料庫
 
-DB_PATH = Path(__file__).resolve().parent / "traffic.db"
+reports = []
 
 
-def connect_db():
-    return sqlite3.connect(DB_PATH)
+# 還原先前儲存的通報
+
+def restore(data):
+
+    global reports
+
+    reports = data if isinstance(data, list) else []
 
 
-def create_table():
-    conn = connect_db()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS reports (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            road TEXT,
-            problem TEXT,
-            description TEXT,
-            time TEXT
-        )
-    """)
-
-    conn.commit()
-    conn.close()
-
-
-def add_report(road, problem, description):
-    conn = connect_db()
-    cursor = conn.cursor()
-
-    taiwan_time = datetime.now(
-        timezone(timedelta(hours=8))
-    ).strftime("%Y-%m-%d %H:%M:%S")
-
-    cursor.execute("""
-        INSERT INTO reports
-        (road, problem, description, time)
-        VALUES (?, ?, ?, ?)
-    """, (road, problem, description, taiwan_time))
-
-    conn.commit()
-    conn.close()
-
+# 取得全部通報
 
 def get_reports():
-    conn = connect_db()
-    cursor = conn.cursor()
 
-    cursor.execute("""
-        SELECT * FROM reports
-        ORDER BY id DESC
-    """)
+    return list(reports)
 
-    data = cursor.fetchall()
 
-    conn.close()
+# 新增通報
 
-    return data
+def add_report(report):
+
+    reports.insert(0, report)
+
+
+# 刪除指定通報
+
+def delete_report(id):
+
+    reports[:] = [
+        r for r in reports
+        if r['id'] != id
+    ]
+
+
+# 清除全部通報
+
+def clear():
+
+    reports.clear()
