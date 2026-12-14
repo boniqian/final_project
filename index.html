@@ -4,101 +4,82 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>苗栗路況通 2.0</title>
+    <title>苗栗路況通 4.0</title>
 
     <link rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=40">
 </head>
 
 <body>
 
 <header>
-    <img src="logo.png" class="logo"
-         alt="苗栗路況通">
-
+    <img src="logo.png" class="logo" alt="苗栗路況通">
     <div>
-        <h1>苗栗路況通 2.0</h1>
+        <h1>苗栗路況通 4.0</h1>
         <p>南苗地區路況通報平台</p>
     </div>
 </header>
 
 <main class="dashboard">
 
-    <section class="panel report-panel">
-
+    <section class="panel">
         <h2>新增路況通報</h2>
 
         <form id="reportForm">
 
-            <label for="road">道路名稱</label>
-
+            <label>道路名稱</label>
             <select id="road" required>
                 <option value="">請選擇道路</option>
-                <option value="中正路">中正路</option>
-                <option value="中山路">中山路</option>
-                <option value="恭敬路">恭敬路</option>
-                <option value="新東街">新東街</option>
-                <option value="至公路">至公路</option>
+                <option>中正路</option>
+                <option>中山路</option>
+                <option>恭敬路</option>
+                <option>新東街</option>
+                <option>至公路</option>
             </select>
 
             <label>道路門牌區間</label>
 
-            <div class="range-input">
+            <div class="range">
+                <select id="startNumber" disabled>
+                    <option value="">起始門牌</option>
+                </select>
 
-                <input id="startNumber"
-                       type="text"
-                       list="numberOptions"
-                       placeholder="起始門牌"
-                       required disabled>
+                <span>至</span>
 
-                <span>號 至</span>
-
-                <input id="endNumber"
-                       type="text"
-                       list="numberOptions"
-                       placeholder="結束門牌"
-                       required disabled>
-
-                <span>號</span>
-
+                <select id="endNumber" disabled>
+                    <option value="">結束門牌</option>
+                </select>
             </div>
 
-            <datalist id="numberOptions"></datalist>
-
-            <p class="hint" id="rangeHint">
-                請先選擇道路名稱
+            <p id="rangeHint" class="hint">
+                請先選擇道路
             </p>
 
-            <label for="type">事件類型</label>
+            <label>事件類型</label>
 
             <select id="type">
-                <option value="道路施工">道路施工</option>
-                <option value="交通事故">交通事故</option>
-                <option value="道路封閉">道路封閉</option>
-                <option value="其他路況">其他路況</option>
+                <option>道路施工</option>
+                <option>交通事故</option>
+                <option>道路封閉</option>
+                <option>其他路況</option>
             </select>
 
-            <label for="description">詳細說明</label>
+            <label>詳細說明</label>
 
             <textarea id="description"
-                placeholder="請輸入事件內容（選填）"></textarea>
+                placeholder="請輸入路況說明"></textarea>
 
-            <button type="submit"
-                    class="submit-btn"
-                    id="submitBtn">
+            <button class="submit-btn" type="submit">
                 送出通報
             </button>
 
         </form>
 
-        <div class="notice" id="status">
-            本網站為課程專案測試版。
-            門牌位置依據 OpenStreetMap 查詢結果，
-            通報內容不代表真實即時路況。
-        </div>
+        <p id="status" class="notice">
+            課程專案測試版，非官方即時路況。
+        </p>
 
     </section>
 
@@ -106,11 +87,9 @@
 
         <section class="panel">
 
-            <div class="section-title">
-                <h2>南苗路況地圖</h2>
-            </div>
+            <h2>南苗路況地圖</h2>
 
-            <div class="map-tools">
+            <div class="tools">
 
                 <button id="drawBtn">
                     ✎ 繪製路段
@@ -130,8 +109,8 @@
 
             </div>
 
-            <p class="hint" id="drawHint">
-                可使用滑鼠或觸控在地圖上繪製路段。
+            <p id="drawHint" class="hint">
+                可使用滑鼠或手指沿著道路畫線。
             </p>
 
             <div id="map"></div>
@@ -148,13 +127,8 @@
         <section class="panel">
 
             <div class="section-title">
-
                 <h2>最新路況</h2>
-
-                <button id="clearBtn" class="clear-btn">
-                    清除全部
-                </button>
-
+                <button id="clearBtn">清除全部</button>
             </div>
 
             <div id="reportList"></div>
@@ -166,12 +140,12 @@
 </main>
 
 <footer>
-    苗栗路況通 2.0 ｜ 基礎程式設計期末專案
+    苗栗路況通 4.0 ｜ 基礎程式設計期末專案
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-<script src="script.js?v=2"></script>
+<script src="script.js?v=40"></script>
 
 </body>
 </html>
