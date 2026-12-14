@@ -9,13 +9,13 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1">
 
-    <title>苗栗路況通 5.0</title>
+    <title>苗栗路況通 5.1</title>
 
     <link rel="stylesheet"
           href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 
     <link rel="stylesheet"
-          href="style.css?v=50">
+          href="style.css?v=53">
 
 </head>
 
@@ -27,7 +27,7 @@
 
     <div>
 
-        <h1>苗栗路況通 5.0</h1>
+        <h1>苗栗路況通 5.1</h1>
 
         <p>南苗路況通報｜Python 整合版</p>
 
@@ -102,8 +102,7 @@
                 詳細說明
 
                 <textarea id="description"
-                    placeholder="請輸入路況說明">
-                </textarea>
+                    placeholder="請輸入路況說明"></textarea>
 
             </label>
 
@@ -130,20 +129,28 @@
 
             <h2>南苗路況地圖</h2>
 
-            <button id="draw">
+            <button id="draw" type="button">
                 繪製路段
             </button>
 
-            <button id="cancel">
+            <button id="identify"
+                    type="button"
+                    disabled>
+
+                辨識繪製區間
+
+            </button>
+
+            <button id="cancel" type="button">
                 清除繪製
             </button>
 
-            <button id="reset">
+            <button id="reset" type="button">
                 回到南苗
             </button>
 
             <p id="drawHint">
-                沿道路畫線後可直接通報。
+                沿道路畫線後將自動辨識道路及附近門牌。
             </p>
 
             <div id="map"></div>
@@ -170,8 +177,12 @@
 
             <p id="stats"></p>
 
-            <button id="clear" disabled>
+            <button id="clear"
+                    type="button"
+                    disabled>
+
                 清除全部
+
             </button>
 
             <div id="list"></div>
@@ -183,22 +194,22 @@
 </main>
 
 <footer>
-    苗栗路況通 5.0｜基礎程式設計期末專案
+    苗栗路況通 5.1｜基礎程式設計期末專案
 </footer>
 
-<!-- 載入地圖程式 -->
+<!-- Leaflet 地圖 -->
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
 </script>
 
-<!-- 載入瀏覽器 Python 執行環境 -->
+<!-- Python 執行環境 -->
 
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js">
 </script>
 
-<!-- 載入網站功能 -->
+<!-- 5.1 版本程式 -->
 
-<script src="script.js?v=51"></script>
+<script src="script.js?v=53"></script>
 
 </body>
 
