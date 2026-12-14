@@ -4,7 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>苗栗路況通</title>
+
+    <title>苗栗路況通 2.0</title>
 
     <link rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -14,93 +15,163 @@
 
 <body>
 
-    <header>
-        <img src="logo.png" alt="苗栗路況通"
-             class="logo"
-             onerror="this.style.display='none'">
-        <div>
-            <h1>苗栗路況通</h1>
-            <p>南苗地區路況通報平台｜測試版</p>
+<header>
+    <img src="logo.png" class="logo"
+         alt="苗栗路況通">
+
+    <div>
+        <h1>苗栗路況通 2.0</h1>
+        <p>南苗地區路況通報平台</p>
+    </div>
+</header>
+
+<main class="dashboard">
+
+    <section class="panel report-panel">
+
+        <h2>新增路況通報</h2>
+
+        <form id="reportForm">
+
+            <label for="road">道路名稱</label>
+
+            <select id="road" required>
+                <option value="">請選擇道路</option>
+                <option value="中正路">中正路</option>
+                <option value="中山路">中山路</option>
+                <option value="恭敬路">恭敬路</option>
+                <option value="新東街">新東街</option>
+                <option value="至公路">至公路</option>
+            </select>
+
+            <label>道路門牌區間</label>
+
+            <div class="range-input">
+
+                <input id="startNumber"
+                       type="text"
+                       list="numberOptions"
+                       placeholder="起始門牌"
+                       required disabled>
+
+                <span>號 至</span>
+
+                <input id="endNumber"
+                       type="text"
+                       list="numberOptions"
+                       placeholder="結束門牌"
+                       required disabled>
+
+                <span>號</span>
+
+            </div>
+
+            <datalist id="numberOptions"></datalist>
+
+            <p class="hint" id="rangeHint">
+                請先選擇道路名稱
+            </p>
+
+            <label for="type">事件類型</label>
+
+            <select id="type">
+                <option value="道路施工">道路施工</option>
+                <option value="交通事故">交通事故</option>
+                <option value="道路封閉">道路封閉</option>
+                <option value="其他路況">其他路況</option>
+            </select>
+
+            <label for="description">詳細說明</label>
+
+            <textarea id="description"
+                placeholder="請輸入事件內容（選填）"></textarea>
+
+            <button type="submit"
+                    class="submit-btn"
+                    id="submitBtn">
+                送出通報
+            </button>
+
+        </form>
+
+        <div class="notice" id="status">
+            本網站為課程專案測試版。
+            門牌位置依據 OpenStreetMap 查詢結果，
+            通報內容不代表真實即時路況。
         </div>
-    </header>
 
-    <main class="dashboard">
+    </section>
 
-        <section class="panel report-panel">
-            <h2>新增路況通報</h2>
+    <div class="right-panel">
 
-            <form id="reportForm">
+        <section class="panel">
 
-                <label for="road">道路名稱</label>
-                <select id="road" required>
-                    <option value="">請選擇道路</option>
-                    <option value="中正路">中正路</option>
-                    <option value="中山路">中山路</option>
-                    <option value="恭敬路">恭敬路</option>
-                    <option value="新東街">新東街</option>
-                    <option value="至公路">至公路</option>
-                </select>
+            <div class="section-title">
+                <h2>南苗路況地圖</h2>
+            </div>
 
-                <label for="type">事件類型</label>
-                <select id="type" required>
-                    <option value="道路施工">道路施工</option>
-                    <option value="交通事故">交通事故</option>
-                    <option value="道路封閉">道路封閉</option>
-                    <option value="其他路況">其他路況</option>
-                </select>
+            <div class="map-tools">
 
-                <label for="description">詳細說明</label>
-                <textarea id="description"
-                    placeholder="請輸入事件內容（選填）"></textarea>
-
-                <button type="submit" class="submit-btn">
-                    送出通報
+                <button id="drawBtn">
+                    ✎ 繪製路段
                 </button>
 
-            </form>
+                <button id="identifyBtn" disabled>
+                    辨識繪製區間
+                </button>
 
-            <div class="notice">
-                本網站為課程專案測試版，
-                通報內容不代表真實即時路況。
+                <button id="cancelDrawBtn">
+                    清除繪製
+                </button>
+
+                <button id="resetMapBtn">
+                    回到南苗
+                </button>
+
             </div>
+
+            <p class="hint" id="drawHint">
+                可使用滑鼠或觸控在地圖上繪製路段。
+            </p>
+
+            <div id="map"></div>
+
+            <div class="legend">
+                <span>🟠 道路施工</span>
+                <span>🔴 交通事故</span>
+                <span>⚫ 道路封閉</span>
+                <span>🔵 其他路況</span>
+            </div>
+
         </section>
 
-        <div class="right-panel">
+        <section class="panel">
 
-            <section class="panel">
-                <h2>南苗路況地圖</h2>
+            <div class="section-title">
 
-                <div id="map"></div>
+                <h2>最新路況</h2>
 
-                <div class="legend">
-                    <span>🟠 道路施工</span>
-                    <span>🔴 交通事故</span>
-                    <span>⚫ 道路封閉</span>
-                    <span>🔵 其他路況</span>
-                </div>
-            </section>
+                <button id="clearBtn" class="clear-btn">
+                    清除全部
+                </button>
 
-            <section class="panel">
-                <div class="section-title">
-                    <h2>最新路況</h2>
-                    <button id="clearBtn" class="clear-btn">
-                        清除全部
-                    </button>
-                </div>
+            </div>
 
-                <div id="reportList"></div>
-            </section>
+            <div id="reportList"></div>
 
-        </div>
+        </section>
 
-    </main>
+    </div>
 
-    <footer>
-        苗栗路況通 © 基礎程式設計期末專案
-    </footer>
+</main>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="script.js"></script>
+<footer>
+    苗栗路況通 2.0 ｜ 基礎程式設計期末專案
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script src="script.js?v=2"></script>
 
 </body>
 </html>
