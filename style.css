@@ -5,45 +5,44 @@
 
 body {
     margin: 0;
-    font-family: Arial, "Microsoft JhengHei", sans-serif;
     background: #eef1f5;
     color: #142438;
+    font-family: Arial, "Microsoft JhengHei", sans-serif;
 }
 
 header {
-    background: #142438;
-    color: white;
-    padding: 20px 5%;
     display: flex;
     align-items: center;
     gap: 25px;
+    padding: 20px 5%;
+    background: #142438;
+    color: white;
     border-bottom: 5px solid #ffcf33;
 }
 
 .logo {
-    width: 230px;
+    width: 220px;
     max-width: 45%;
     object-fit: contain;
 }
 
 header h1 {
-    margin: 0 0 5px;
-    font-size: 26px;
+    margin: 0;
+    font-size: 28px;
 }
 
 header p {
-    margin: 0;
     color: #ccd5df;
-    font-size: 14px;
+    margin: 6px 0 0;
 }
 
 .dashboard {
     display: grid;
     grid-template-columns: 350px minmax(0, 1fr);
     gap: 20px;
+    padding: 20px;
     max-width: 1600px;
-    margin: 25px auto;
-    padding: 0 20px;
+    margin: auto;
     align-items: start;
 }
 
@@ -55,16 +54,16 @@ header p {
     box-shadow: 4px 4px 0 #142438;
 }
 
-h2 {
-    font-size: 22px;
-    margin: 0 0 20px;
-}
-
 .right-panel {
     display: flex;
     flex-direction: column;
     gap: 20px;
     min-width: 0;
+}
+
+h2 {
+    margin: 0 0 20px;
+    font-size: 22px;
 }
 
 label {
@@ -74,40 +73,31 @@ label {
 }
 
 select,
-textarea,
-input {
+textarea {
     width: 100%;
     padding: 12px;
     border: 1.5px solid #8d9aaa;
     border-radius: 6px;
     font-size: 16px;
+    font-family: inherit;
     background: white;
     color: #142438;
-    font-family: inherit;
 }
 
-input:disabled,
 select:disabled {
     background: #e7ebef;
     color: #8d9aaa;
-    cursor: not-allowed;
 }
 
-.range-input {
+.range {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
 }
 
-.range-input input {
-    min-width: 0;
+.range select {
     flex: 1;
-    padding: 10px 6px;
-}
-
-.range-input span {
-    white-space: nowrap;
-    font-size: 13px;
+    min-width: 0;
 }
 
 textarea {
@@ -116,77 +106,64 @@ textarea {
 }
 
 button {
-    font-family: inherit;
     cursor: pointer;
+    font-family: inherit;
     font-weight: bold;
+    padding: 10px 12px;
+    background: white;
+    border: 1.5px solid #142438;
+    border-radius: 6px;
+    color: #142438;
 }
 
 button:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
+}
+
+button:hover:not(:disabled) {
+    background: #ffcf33;
+}
+
+button.active {
+    background: #ffcf33;
 }
 
 .submit-btn {
     width: 100%;
-    background: #ffcf33;
-    border: 2px solid #142438;
-    border-radius: 8px;
     padding: 15px;
+    background: #ffcf33;
     font-size: 18px;
     margin-top: 20px;
-    color: #142438;
     box-shadow: 3px 3px 0 #142438;
 }
 
-.submit-btn:hover:not(:disabled) {
-    background: #ffb900;
+.hint {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #657184;
 }
 
 .notice {
     background: #f2f4f7;
     padding: 12px;
-    margin-top: 25px;
     border-radius: 6px;
     font-size: 13px;
     line-height: 1.7;
-    color: #657184;
 }
 
-.hint {
-    color: #657184;
-    font-size: 12px;
-    line-height: 1.6;
-}
-
-.map-tools {
+.tools {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
 }
 
-.map-tools button {
-    background: white;
-    color: #142438;
-    border: 1.5px solid #142438;
-    border-radius: 6px;
-    padding: 10px 12px;
-}
-
-.map-tools button:hover:not(:disabled) {
-    background: #ffcf33;
-}
-
-.map-tools button.active {
-    background: #ffcf33;
-}
-
 #map {
     width: 100%;
     height: 450px;
-    border: 1px solid #ccd5df;
+    border: 2px solid #142438;
     border-radius: 8px;
-    background: #e2e8e5;
-    overflow: hidden;
+    background: #e5e7eb;
 }
 
 #map.drawing {
@@ -198,8 +175,8 @@ button:disabled {
     display: flex;
     flex-wrap: wrap;
     gap: 15px;
-    font-size: 13px;
     margin-top: 15px;
+    font-size: 13px;
 }
 
 .section-title {
@@ -214,14 +191,6 @@ button:disabled {
     margin: 0;
 }
 
-.clear-btn {
-    background: white;
-    color: #142438;
-    border: 1px solid #142438;
-    padding: 8px 12px;
-    border-radius: 5px;
-}
-
 .report-item {
     display: flex;
     align-items: center;
@@ -232,13 +201,12 @@ button:disabled {
 
 .report-info {
     flex: 1;
-    overflow-wrap: anywhere;
     cursor: pointer;
+    overflow-wrap: anywhere;
 }
 
 .report-info p {
     margin: 6px 0;
-    font-size: 14px;
 }
 
 .report-info small {
@@ -250,15 +218,10 @@ button:disabled {
     padding: 7px 10px;
     border-radius: 5px;
     font-size: 13px;
-    white-space: nowrap;
 }
 
 .delete-btn {
-    background: #eef1f5;
     color: #a32929;
-    border: none;
-    border-radius: 5px;
-    padding: 8px 12px;
 }
 
 .empty {
@@ -269,8 +232,8 @@ button:disabled {
 
 footer {
     text-align: center;
-    color: #788493;
     padding: 25px;
+    color: #788493;
     font-size: 13px;
 }
 
@@ -282,11 +245,6 @@ footer {
 
     header {
         flex-wrap: wrap;
-        gap: 10px;
-    }
-
-    .logo {
-        max-width: 80%;
     }
 
     #map {
@@ -296,5 +254,4 @@ footer {
     .report-item {
         flex-wrap: wrap;
     }
-
 }
