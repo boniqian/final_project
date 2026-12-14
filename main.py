@@ -1,35 +1,83 @@
 
+# 網頁與 Python 的統一入口
+
+import json
+import database
 import U1358020
 import U1358025
-import database
+
+addresses = {}
 
 
-def main():
-    database.create_table()
+def dispatch(raw):
 
-    while True:
-        print("\n============================")
-        print("    苗栗南苗道路通報系統")
-        print("============================")
-        print("1. 道路問題通報")
-        print("2. 查看通報紀錄")
-        print("3. 結束程式")
+    global addresses
 
-        choice = input("請選擇功能：").strip()
+    try:
 
-        if choice == "1":
-            U1358020.show_report()
+        req = json.loads(raw)
 
-        elif choice == "2":
-            U1358025.show_records()
+        action = req['action']
 
-        elif choice == "3":
-            print("感謝使用道路通報系統！")
-            break
+        # 初始化資料庫
 
-        else:
-            print("輸入錯誤，請重新選擇！")
+        if action == 'init':
 
+            database.restore(
+                req.get('reports', [])
+            )
 
-if __name__ == "__main__":
-    main()
+            addresses = req.get(
+                'addresses', {}
+            )
+
+        # 呼叫組員一的通報程式
+
+        elif action == 'submit':
+
+            U1358020.submit(
+                req['data'],
+                addresses
+            )
+
+        # 呼叫組員二的刪除功能
+
+        elif action == 'delete':
+
+            U1358025.remove(
+                req['id']
+            )
+
+        # 清除全部資料
+
+        elif action == 'clear':
+
+            U1358025.clear_all()
+
+        # 查詢資料
+
+        elif action != 'list':
+
+            raise ValueError('未知操作')
+
+        # 回傳彙整後的結果
+
+        return json.dumps({
+
+            'ok': True,
+
+            'reports': U1358025.records(),
+
+            'summary': U1358025.summary()
+
+        }, ensure_ascii=False)
+
+    except Exception as e:
+
+        return json.dumps({
+
+            'ok': False,
+
+            'error': str(e)
+
+        }, ensure_ascii=False)
