@@ -22,7 +22,7 @@ header {
 
 .logo {
     width: 230px;
-    max-width: 40%;
+    max-width: 45%;
     object-fit: contain;
 }
 
@@ -39,16 +39,16 @@ header p {
 
 .dashboard {
     display: grid;
-    grid-template-columns: 320px 1fr;
+    grid-template-columns: 350px minmax(0, 1fr);
     gap: 20px;
-    max-width: 1500px;
+    max-width: 1600px;
     margin: 25px auto;
     padding: 0 20px;
     align-items: start;
 }
 
 .panel {
-    background: #ffffff;
+    background: white;
     border: 2px solid #142438;
     border-radius: 12px;
     padding: 20px;
@@ -64,6 +64,7 @@ h2 {
     display: flex;
     flex-direction: column;
     gap: 20px;
+    min-width: 0;
 }
 
 label {
@@ -73,19 +74,44 @@ label {
 }
 
 select,
-textarea {
+textarea,
+input {
     width: 100%;
     padding: 12px;
     border: 1.5px solid #8d9aaa;
     border-radius: 6px;
     font-size: 16px;
-    background: #ffffff;
+    background: white;
     color: #142438;
     font-family: inherit;
 }
 
+input:disabled,
+select:disabled {
+    background: #e7ebef;
+    color: #8d9aaa;
+    cursor: not-allowed;
+}
+
+.range-input {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.range-input input {
+    min-width: 0;
+    flex: 1;
+    padding: 10px 6px;
+}
+
+.range-input span {
+    white-space: nowrap;
+    font-size: 13px;
+}
+
 textarea {
-    height: 120px;
+    height: 110px;
     resize: vertical;
 }
 
@@ -93,6 +119,11 @@ button {
     font-family: inherit;
     cursor: pointer;
     font-weight: bold;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .submit-btn {
@@ -107,7 +138,7 @@ button {
     box-shadow: 3px 3px 0 #142438;
 }
 
-.submit-btn:hover {
+.submit-btn:hover:not(:disabled) {
     background: #ffb900;
 }
 
@@ -121,12 +152,46 @@ button {
     color: #657184;
 }
 
+.hint {
+    color: #657184;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.map-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.map-tools button {
+    background: white;
+    color: #142438;
+    border: 1.5px solid #142438;
+    border-radius: 6px;
+    padding: 10px 12px;
+}
+
+.map-tools button:hover:not(:disabled) {
+    background: #ffcf33;
+}
+
+.map-tools button.active {
+    background: #ffcf33;
+}
+
 #map {
     width: 100%;
-    height: 400px;
+    height: 450px;
     border: 1px solid #ccd5df;
     border-radius: 8px;
     background: #e2e8e5;
+    overflow: hidden;
+}
+
+#map.drawing {
+    cursor: crosshair;
+    touch-action: none;
 }
 
 .legend {
@@ -141,6 +206,7 @@ button {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
     margin-bottom: 15px;
 }
 
@@ -167,6 +233,7 @@ button {
 .report-info {
     flex: 1;
     overflow-wrap: anywhere;
+    cursor: pointer;
 }
 
 .report-info p {
@@ -207,7 +274,8 @@ footer {
     font-size: 13px;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 850px) {
+
     .dashboard {
         grid-template-columns: 1fr;
     }
@@ -222,10 +290,11 @@ footer {
     }
 
     #map {
-        height: 320px;
+        height: 350px;
     }
 
     .report-item {
         flex-wrap: wrap;
     }
+
 }
