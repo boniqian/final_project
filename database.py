@@ -12,21 +12,21 @@ def restore(data):
     notifications = data.get("notifications", [])
 
 
-def sync_reports(data):
-    global reports
-    reports = data
-
-
 def get_reports():
     return reports
 
 
+def set_reports(data):
+    global reports
+    reports = data if isinstance(data, list) else []
+
+
+def add_report(report):
+    reports.insert(0, report)
+
+
 def get_routes():
     return routes
-
-
-def get_notifications():
-    return notifications
 
 
 def add_route(route):
@@ -45,6 +45,10 @@ def delete_route(route_id):
     ]
 
 
+def get_notifications():
+    return notifications
+
+
 def add_notification(notification):
     if not any(
         n["id"] == notification["id"]
@@ -53,14 +57,6 @@ def add_notification(notification):
         notifications.insert(0, notification)
 
 
-def mark_all_read():
+def read_notifications():
     for notification in notifications:
         notification["read"] = True
-
-
-def export_data():
-    return {
-        "reports": reports,
-        "routes": routes,
-        "notifications": notifications
-    }
