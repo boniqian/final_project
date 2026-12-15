@@ -6,6 +6,7 @@ import database
 
 
 ALERT_DISTANCE = 30
+AVOID_DISTANCE = 15
 
 
 def xy(point):
@@ -70,8 +71,15 @@ def segment_distance(a, b, c, d):
     )
 
 
-def route_affected(route_points, event_points):
-    if len(route_points) < 2 or len(event_points) < 2:
+def route_affected(
+    route_points,
+    event_points,
+    threshold=ALERT_DISTANCE
+):
+    if len(route_points) < 2:
+        return False
+
+    if len(event_points) < 2:
         return False
 
     route = [xy(p) for p in route_points]
@@ -80,7 +88,24 @@ def route_affected(route_points, event_points):
     for a, b in zip(route, route[1:]):
         for c, d in zip(event, event[1:]):
 
-            if segment_distance(a, b, c, d) <= ALERT_DISTANCE:
+            if (
+                max(a[0], b[0]) + threshold
+                < min(c[0], d[0])
+                or
+                max(c[0], d[0]) + threshold
+                < min(a[0], b[0])
+                or
+                max(a[1], b[1]) + threshold
+                < min(c[1], d[1])
+                or
+                max(c[1], d[1]) + threshold
+                < min(a[1], b[1])
+            ):
+                continue
+
+            distance = segment_distance(a, b, c, d)
+
+            if distance <= threshold:
                 return True
 
     return False
@@ -99,6 +124,7 @@ def affected_reports(route):
 
 def generate_notifications():
     for route in database.get_routes():
+
         for report in affected_reports(route):
 
             notification = {
@@ -150,15 +176,20 @@ def choose_alternative(candidates, baseline):
     safe_routes = []
 
     for candidate in candidates:
+
         points = candidate.get("points", [])
 
         if len(points) < 2:
             continue
 
+        if candidate.get("duration", 0) <= 0:
+            continue
+
         blocked = any(
             route_affected(
                 points,
-                report.get("points", [])
+                report.get("points", []),
+                AVOID_DISTANCE
             )
             for report in database.get_reports()
         )
@@ -169,9 +200,11 @@ def choose_alternative(candidates, baseline):
     if not safe_routes:
         return None
 
-    best = min(
-        safe_routes,
-        key=lambda r: r["duration"]
+    best = dict(
+        min(
+            safe_routes,
+            key=lambda r: r["duration"]
+        )
     )
 
     best["difference"] = (
@@ -179,7 +212,11 @@ def choose_alternative(candidates, baseline):
     )
 
     best["similarTime"] = (
-        best["duration"] <= baseline * 1.2
+        baseline > 0
+        and best["duration"] <= baseline * 1.2
     )
+
+    best["checkedCandidates"] = len(candidates)
+    best["safeCandidates"] = len(safe_routes)
 
     return best
