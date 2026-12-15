@@ -53,21 +53,44 @@ header p {
 
 .bell {
     position: relative;
-    background: transparent;
+    background: #ffffff15;
     color: white;
-    font-size: 25px;
-    padding: 10px;
+    font-size: 26px;
+    padding: 12px 18px;
+}
+
+.bell.active {
+    background: #dc2626;
+}
+
+.bell.ringing {
+    animation: ring .6s ease-in-out 5;
+}
+
+@keyframes ring {
+    0%, 100% {
+        transform: rotate(0);
+    }
+
+    25% {
+        transform: rotate(-12deg);
+    }
+
+    75% {
+        transform: rotate(12deg);
+    }
 }
 
 .badge {
     position: absolute;
-    right: 0;
-    top: 0;
-    background: var(--red);
+    right: -5px;
+    top: -5px;
+    background: #ef4444;
     color: white;
-    min-width: 21px;
+    min-width: 24px;
+    border: 2px solid white;
     border-radius: 20px;
-    font-size: 12px;
+    font-size: 13px;
     padding: 3px;
 }
 
@@ -75,6 +98,37 @@ header p {
     background: #e2e8f0;
     padding: 12px 5%;
     font-size: 13px;
+}
+
+.alert-banner {
+    margin: 18px auto 0;
+    width: calc(100% - 44px);
+    max-width: 1456px;
+    background: #fff0f0;
+    border: 2px solid #dc2626;
+    border-left-width: 8px;
+    border-radius: 10px;
+    padding: 18px;
+    color: #991b1b;
+}
+
+.alert-banner h2 {
+    margin: 0 0 8px;
+    font-size: 21px;
+}
+
+.alert-banner p {
+    margin: 8px 0;
+}
+
+.alert-banner button {
+    background: #dc2626;
+    color: white;
+}
+
+.alert-banner button.secondary {
+    background: #fee2e2;
+    color: #991b1b;
 }
 
 main {
@@ -85,7 +139,7 @@ main {
 
 .layout {
     display: grid;
-    grid-template-columns: 350px minmax(0, 1fr);
+    grid-template-columns: 320px minmax(0, 1fr);
     gap: 20px;
     align-items: start;
 }
@@ -127,7 +181,7 @@ input, select, textarea {
 
 textarea {
     resize: vertical;
-    min-height: 75px;
+    min-height: 80px;
 }
 
 button {
@@ -135,14 +189,20 @@ button {
     border-radius: 7px;
     padding: 11px 14px;
     font: inherit;
+    font-size: 13px;
     font-weight: bold;
     cursor: pointer;
     background: var(--yellow);
     color: var(--navy);
+    transition: background .15s, opacity .15s;
+}
+
+button:hover:not(:disabled) {
+    filter: brightness(.96);
 }
 
 button:disabled {
-    opacity: .45;
+    opacity: .4;
     cursor: not-allowed;
 }
 
@@ -158,6 +218,11 @@ button.dark {
 button.danger {
     background: #fee2e2;
     color: #b91c1c;
+}
+
+button.selected {
+    background: var(--navy);
+    color: white;
 }
 
 .full {
@@ -179,6 +244,41 @@ button.danger {
 .small {
     color: var(--muted);
     font-size: 12px;
+    line-height: 1.7;
+}
+
+.map-toolbar {
+    background: #f1f5f9;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.tool-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 9px;
+}
+
+.tool-row:last-child {
+    margin-bottom: 0;
+}
+
+.tool-label {
+    font-size: 12px;
+    font-weight: bold;
+    min-width: 65px;
+}
+
+.draw-status {
+    margin: 10px 0;
+    padding: 10px 12px;
+    background: #fff8dc;
+    border-radius: 6px;
+    font-size: 13px;
     line-height: 1.6;
 }
 
@@ -187,6 +287,15 @@ button.danger {
     width: 100%;
     border-radius: 9px;
     z-index: 1;
+}
+
+#map.drawing-point {
+    cursor: crosshair;
+}
+
+#map.drawing-free {
+    cursor: crosshair;
+    touch-action: none;
 }
 
 .legend {
@@ -215,20 +324,99 @@ button.danger {
     border-bottom: 0;
 }
 
+.route-card {
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+}
+
+.route-card.affected {
+    background: #fff5f5;
+    border-left: 5px solid #dc2626;
+}
+
+.route-card.safe {
+    border-left: 5px solid #16a34a;
+}
+
 .good {
     color: var(--green);
 }
 
 .warning {
     color: var(--red);
+    font-weight: bold;
+}
+
+.analysis-card {
+    padding: 15px;
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.analysis-card.success {
+    border-left: 5px solid #16a34a;
+}
+
+.analysis-card.failed {
+    border-left: 5px solid #dc2626;
+}
+
+.analysis-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.metric {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 12px;
+}
+
+.metric strong {
+    display: block;
+    font-size: 22px;
+    margin-top: 5px;
+}
+
+.progress {
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 12px 0;
+}
+
+.progress span {
+    display: block;
+    width: 35%;
+    height: 100%;
+    background: #2563eb;
+    animation: loading 1.4s infinite ease-in-out;
+}
+
+@keyframes loading {
+    from {
+        transform: translateX(-100%);
+    }
+
+    to {
+        transform: translateX(300%);
+    }
 }
 
 .notification-panel {
     position: fixed;
     top: 90px;
     right: 4%;
-    width: min(400px, 92vw);
-    max-height: 70vh;
+    width: min(420px, 92vw);
+    max-height: 75vh;
     overflow-y: auto;
     background: white;
     border: 1px solid var(--border);
@@ -239,9 +427,11 @@ button.danger {
 }
 
 .unread {
-    background: #fff7d6;
+    background: #fff0f0;
+    border-left: 4px solid #dc2626;
     padding: 12px;
     border-radius: 6px;
+    margin-top: 8px;
 }
 
 #toast {
@@ -250,10 +440,16 @@ button.danger {
     right: 25px;
     background: var(--navy);
     color: white;
-    padding: 15px 20px;
+    padding: 16px 22px;
     border-radius: 9px;
     z-index: 3000;
     max-width: 85vw;
+    box-shadow: 0 5px 20px #0003;
+}
+
+#toast.urgent {
+    background: #b91c1c;
+    font-weight: bold;
 }
 
 [hidden] {
@@ -261,8 +457,13 @@ button.danger {
 }
 
 @media (max-width: 850px) {
+
     .layout {
         grid-template-columns: 1fr;
+    }
+
+    .map-column {
+        grid-row: 1;
     }
 
     main {
@@ -270,10 +471,38 @@ button.danger {
     }
 
     #map {
-        height: 420px;
+        height: 430px;
     }
 
     header h1 {
         font-size: 20px;
+    }
+
+    header img {
+        width: 42px;
+        height: 42px;
+    }
+
+    .panel {
+        padding: 14px;
+    }
+
+    .alert-banner {
+        width: calc(100% - 24px);
+    }
+
+    .tool-row button {
+        flex-grow: 1;
+    }
+
+    .tool-label {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bell.ringing,
+    .progress span {
+        animation: none;
     }
 }
