@@ -1,83 +1,83 @@
 
-# 網頁與 Python 的統一入口
-
 import json
 import database
 import U1358020
 import U1358025
 
+
 addresses = {}
 
 
 def dispatch(raw):
-
     global addresses
 
     try:
+        request = json.loads(raw)
+        action = request.get("action")
+        result = None
 
-        req = json.loads(raw)
+        if action == "init":
+            database.restore(request.get("data", {}))
+            addresses = request.get("addresses", {})
 
-        action = req['action']
-
-        # 初始化資料庫
-
-        if action == 'init':
-
-            database.restore(
-                req.get('reports', [])
+        elif action == "sync":
+            database.sync_reports(
+                request.get("reports", [])
             )
 
-            addresses = req.get(
-                'addresses', {}
-            )
-
-        # 呼叫組員一的通報程式
-
-        elif action == 'submit':
-
-            U1358020.submit(
-                req['data'],
+        elif action == "submit":
+            result = U1358020.submit(
+                request["data"],
                 addresses
             )
 
-        # 呼叫組員二的刪除功能
-
-        elif action == 'delete':
-
-            U1358025.remove(
-                req['id']
+        elif action == "add_route":
+            result = U1358020.create_route(
+                request["data"]
             )
 
-        # 清除全部資料
+        elif action == "delete_route":
+            U1358020.delete_route(request["id"])
 
-        elif action == 'clear':
+        elif action == "read_notifications":
+            database.mark_all_read()
 
-            U1358025.clear_all()
+        elif action == "analyze":
+            result = U1358025.choose_alternative(
+                request.get("candidates", []),
+                float(request.get("baseline", 0))
+            )
 
-        # 查詢資料
+        elif action != "list":
+            raise ValueError("未知操作")
 
-        elif action != 'list':
+        U1358025.generate_notifications()
 
-            raise ValueError('未知操作')
+        data = database.export_data()
 
-        # 回傳彙整後的結果
+        route_status = {}
+
+        for route in database.get_routes():
+            route_status[route["id"]] = {
+                "affected": [
+                    r["id"]
+                    for r in U1358025.affected_reports(route)
+                ],
+                "distance": U1358025.route_length(
+                    route["points"]
+                )
+            }
 
         return json.dumps({
-
-            'ok': True,
-
-            'reports': U1358025.records(),
-
-            'summary': U1358025.summary()
-
+            "ok": True,
+            **data,
+            "summary": U1358025.summary(),
+            "routeStatus": route_status,
+            "result": result
         }, ensure_ascii=False)
 
-    except Exception as e:
-
+    except Exception as error:
         return json.dumps({
-
-            'ok': False,
-
-            'error': str(e)
-
+            "ok": False,
+            "error": str(error)
         }, ensure_ascii=False)
