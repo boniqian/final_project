@@ -6,7 +6,7 @@ import database
 
 
 ALERT_DISTANCE = 30
-AVOID_DISTANCE = 12
+AVOID_DISTANCE = 11
 
 PENALTIES = {
     "道路施工": 120,
