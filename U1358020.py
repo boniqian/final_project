@@ -5,16 +5,6 @@ from math import isfinite
 import database
 
 
-ROADS = [
-    "中正路",
-    "中山路",
-    "民族路",
-    "復興路",
-    "恭敬路",
-    "新東街",
-    "至公路"
-]
-
 TYPES = [
     "道路施工",
     "交通事故",
@@ -24,102 +14,121 @@ TYPES = [
 ]
 
 
-def now():
-    return datetime.now(timezone.utc).isoformat()
+def valid_point(point):
+
+    try:
+        lat, lng = map(float, point)
+
+        return (
+            isfinite(lat)
+            and isfinite(lng)
+            and 24.45 <= lat <= 24.65
+            and 120.70 <= lng <= 120.95
+        )
+
+    except (ValueError, TypeError):
+        return False
 
 
 def validate_points(points):
-    if not isinstance(points, list) or len(points) < 2:
+
+    if len(points) < 2:
         raise ValueError("請至少繪製兩個位置")
 
-    if len(points) > 5000:
+    if len(points) > 2000:
         raise ValueError("繪製點數過多")
 
-    result = []
+    if not all(valid_point(p) for p in points):
+        raise ValueError("座標不正確或超出服務範圍")
 
-    for point in points:
-        if len(point) != 2:
-            raise ValueError("座標格式錯誤")
-
-        lat = float(point[0])
-        lng = float(point[1])
-
-        if not isfinite(lat) or not isfinite(lng):
-            raise ValueError("無效座標")
-
-        if not (
-            24.50 <= lat <= 24.61
-            and 120.75 <= lng <= 120.89
-        ):
-            raise ValueError("超出苗栗市服務範圍")
-
-        result.append([lat, lng])
-
-    return result
+    return [
+        [float(p[0]), float(p[1])]
+        for p in points
+    ]
 
 
 def submit(data, addresses):
-    road = data.get("road", "")
-    event_type = data.get("type", "")
-    start_number = str(data.get("startNumber", ""))
-    end_number = str(data.get("endNumber", ""))
 
-    if road not in ROADS:
-        raise ValueError("請選擇道路")
+    road = str(data.get("road", "")).strip()
+
+    event_type = data.get("type", "")
+
+    start_number = str(
+        data.get("startNumber", "")
+    ).strip()
+
+    end_number = str(
+        data.get("endNumber", "")
+    ).strip()
+
+    if not road or len(road) > 100:
+        raise ValueError("請輸入正確的道路名稱")
 
     if event_type not in TYPES:
         raise ValueError("請選擇路況類型")
 
-    points = data.get("points", [])
+    points = data.get("points") or []
 
     if points:
+
         points = validate_points(points)
+
         mode = "使用者繪製路段"
+
     else:
-        road_addresses = addresses.get(road, {})
 
-        start = road_addresses.get(start_number)
-        end = road_addresses.get(end_number)
+        numbers = addresses.get(road, {})
 
-        if not start or not end:
-            raise ValueError("請選擇有效門牌或繪製路段")
-
-        def coordinate(item):
-            if isinstance(item, dict):
-                return [item["lat"], item["lng"]]
-            return item
+        if (
+            start_number not in numbers
+            or end_number not in numbers
+        ):
+            raise ValueError(
+                "請選擇有效門牌或直接繪製路段"
+            )
 
         points = validate_points([
-            coordinate(start),
-            coordinate(end)
+            numbers[start_number],
+            numbers[end_number]
         ])
 
-        mode = "門牌區間示意直線"
+        mode = "門牌區間示意"
 
-    return {
+    report = {
         "id": str(uuid4()),
         "road": road,
-        "type": event_type,
         "startNumber": start_number,
         "endNumber": end_number,
+        "type": event_type,
         "description": str(
             data.get("description", "")
         )[:300],
-        "time": now(),
-        "points": points,
+        "time": datetime.now(
+            timezone.utc
+        ).isoformat(),
         "start": points[0],
         "end": points[-1],
+        "points": points,
         "mode": mode
     }
 
+    database.add_report(report)
 
-def create_route(data):
-    name = str(data.get("name", "")).strip()
+    return report
+
+
+def add_route(data):
+
+    name = str(
+        data.get("name", "")
+    ).strip()
 
     if not name:
         raise ValueError("請輸入常用路線名稱")
 
-    points = validate_points(data.get("points", []))
+    points = validate_points(
+        data.get("points", [])
+    )
 
     route = {
         "id": str(uuid4()),
@@ -127,13 +136,11 @@ def create_route(data):
         "points": points,
         "start": points[0],
         "end": points[-1],
-        "time": now()
+        "time": datetime.now(
+            timezone.utc
+        ).isoformat()
     }
 
     database.add_route(route)
 
     return route
-
-
-def delete_route(route_id):
-    database.delete_route(route_id)
