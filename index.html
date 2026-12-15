@@ -1,61 +1,125 @@
 
 <!DOCTYPE html>
 <html lang="zh-Hant">
+
 <head>
+
     <meta charset="UTF-8">
 
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0">
 
-    <title>苗栗路況通 6.0</title>
+    <title>苗栗路況通 6.1</title>
 
     <link rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 
-    <link rel="stylesheet" href="style.css?v=60">
+    <link rel="stylesheet"
+        href="style.css?v=61">
+
 </head>
 
 <body>
 
 <header>
+
     <img src="logo.png" alt="苗栗路況通">
 
     <div>
-        <h1>苗栗路況通 6.0</h1>
-        <p>即時路況・常用路線・替代路線</p>
+
+        <h1>苗栗路況通 6.1</h1>
+
+        <p>
+            即時路況・常用路線・智慧繞道
+        </p>
+
     </div>
 
     <div class="header-space"></div>
 
-    <button id="bell" class="bell"
+    <button id="bell"
+        class="bell"
         aria-label="路況通知">
+
         🔔
-        <span id="unread" class="badge" hidden>0</span>
+
+        <span id="unread"
+            class="badge"
+            hidden>0</span>
+
     </button>
+
 </header>
 
-<div id="status" class="status">
+<div id="status"
+    class="status">
+
     系統初始化中……
+
 </div>
 
-<section id="notificationPanel"
-    class="notification-panel" hidden>
 
-    <h2>路況通知</h2>
+<!-- 常用路線警告 -->
+
+<section id="alertBanner"
+    class="alert-banner"
+    role="alert"
+    hidden>
+
+    <h2>⚠ 常用路線異常警告</h2>
+
+    <strong id="alertMessage"></strong>
+
+    <p id="alertDetails"></p>
 
     <div class="buttons">
-        <button id="markRead" class="secondary">
-            全部標記為已讀
+
+        <button id="viewAlert">
+            查看替代路線分析
         </button>
 
-        <button id="closeNotifications" class="secondary">
-            關閉
+        <button id="dismissAlert"
+            class="secondary">
+
+            關閉警告
+
         </button>
+
+    </div>
+
+</section>
+
+
+<!-- 通知中心 -->
+
+<section id="notificationPanel"
+    class="notification-panel"
+    hidden>
+
+    <h2>路況通知中心</h2>
+
+    <div class="buttons">
+
+        <button id="markRead"
+            class="secondary">
+
+            全部標記為已讀
+
+        </button>
+
+        <button id="closeNotifications"
+            class="secondary">
+
+            關閉
+
+        </button>
+
     </div>
 
     <div id="notificationList"></div>
 
 </section>
+
 
 <main>
 
@@ -63,16 +127,29 @@
 
         <aside>
 
+            <!-- 新增通報 -->
+
             <section class="panel">
 
                 <h2>新增路況通報</h2>
 
+                <p class="small">
+                    請先使用地圖上方的異常路段繪製工具，
+                    完成後系統將自動辨識道路。
+                </p>
+
                 <form id="form">
 
-                    <label for="road">道路名稱</label>
+                    <label for="road">
+                        道路名稱
+                    </label>
 
                     <select id="road" required>
-                        <option value="">請選擇道路</option>
+
+                        <option value="">
+                            請選擇道路
+                        </option>
+
                         <option>中正路</option>
                         <option>中山路</option>
                         <option>民族路</option>
@@ -80,69 +157,85 @@
                         <option>恭敬路</option>
                         <option>新東街</option>
                         <option>至公路</option>
+
                     </select>
 
-                    <label for="start">起始門牌</label>
+                    <label for="start">
+                        起始門牌
+                    </label>
+
                     <select id="start"></select>
 
-                    <label for="end">結束門牌</label>
+                    <label for="end">
+                        結束門牌
+                    </label>
+
                     <select id="end"></select>
 
-                    <p id="hint" class="small"></p>
+                    <p id="hint"
+                        class="small">
+                    </p>
 
-                    <button id="draw" type="button"
-                        class="full" disabled>
-                        繪製異常路段
-                    </button>
-
-                    <button id="identify" type="button"
-                        class="secondary full" disabled>
-                        辨識繪製區間
-                    </button>
-
-                    <label for="type">路況類型</label>
+                    <label for="type">
+                        路況類型
+                    </label>
 
                     <select id="type" required>
+
                         <option>道路施工</option>
                         <option>交通事故</option>
                         <option>交通阻塞</option>
                         <option>道路封閉</option>
                         <option>其他路況</option>
+
                     </select>
 
-                    <label for="description">補充說明</label>
+                    <label for="description">
+                        補充說明
+                    </label>
 
                     <textarea id="description"
                         maxlength="300"
                         placeholder="請輸入路況詳細說明"></textarea>
 
                     <button id="submit"
-                        class="dark full" disabled>
+                        class="dark full"
+                        disabled>
+
                         送出路況通報
+
                     </button>
 
                 </form>
 
             </section>
 
+
+            <!-- 常用路線 -->
+
             <section class="panel">
 
                 <h2>我的常用路線</h2>
 
-                <label for="routeName">路線名稱</label>
+                <p class="small">
+                    使用地圖上方的常用路線工具，
+                    繪製平常行經的道路。
+                </p>
+
+                <label for="routeName">
+                    路線名稱
+                </label>
 
                 <input id="routeName"
                     maxlength="40"
                     placeholder="例如：上學路線">
 
-                <button id="drawRoute"
-                    class="full" disabled>
-                    繪製常用路線
-                </button>
-
                 <button id="saveRoute"
-                    class="dark full" disabled>
+                    class="dark full"
+                    disabled>
+
                     儲存常用路線
+
                 </button>
 
                 <div id="routes"></div>
@@ -151,73 +244,211 @@
 
         </aside>
 
-        <div>
 
-            <section class="panel">
+        <div class="map-column">
+
+            <!-- 地圖與繪製工具 -->
+
+            <section id="mapPanel"
+                class="panel">
 
                 <h2>苗栗市即時路況地圖</h2>
 
-                <div id="map"></div>
+                <div class="map-toolbar">
 
-                <div class="buttons">
+                    <div class="tool-row">
 
-                    <button id="finish" disabled>
-                        結束繪製
-                    </button>
+                        <span class="tool-label">
+                            繪製用途
+                        </span>
 
-                    <button id="cancel" class="secondary">
-                        取消繪製
-                    </button>
+                        <button id="draw"
+                            disabled>
 
-                    <button id="reset" class="secondary">
-                        回到苗栗市
-                    </button>
+                            繪製異常路段
+
+                        </button>
+
+                        <button id="drawRoute"
+                            disabled>
+
+                            繪製常用路線
+
+                        </button>
+
+                    </div>
+
+                    <div class="tool-row">
+
+                        <span class="tool-label">
+                            繪製方式
+                        </span>
+
+                        <button id="pointMode"
+                            class="secondary selected">
+
+                            逐點繪製
+
+                        </button>
+
+                        <button id="freeMode"
+                            class="secondary">
+
+                            自由畫線
+
+                        </button>
+
+                    </div>
+
+                    <div class="tool-row">
+
+                        <span class="tool-label">
+                            繪製操作
+                        </span>
+
+                        <button id="finish"
+                            disabled>
+
+                            完成繪製
+
+                        </button>
+
+                        <button id="undo"
+                            class="secondary"
+                            disabled>
+
+                            復原上一步
+
+                        </button>
+
+                        <button id="cancel"
+                            class="secondary"
+                            disabled>
+
+                            取消繪製
+
+                        </button>
+
+                        <button id="reset"
+                            class="secondary">
+
+                            回到苗栗市
+
+                        </button>
+
+                    </div>
 
                 </div>
 
-                <p id="drawHint" class="small">
-                    尚未繪製路段
-                </p>
+                <div id="drawHint"
+                    class="draw-status">
+
+                    請選擇繪製用途與繪製方式
+
+                </div>
+
+                <div id="map"></div>
 
                 <div class="legend">
 
-                    <span><i class="dot"
-                        style="background:#f59e0b"></i>道路施工</span>
+                    <span>
 
-                    <span><i class="dot"
-                        style="background:#dc2626"></i>交通事故</span>
+                        <i class="dot"
+                            style="background:#f59e0b"></i>
 
-                    <span><i class="dot"
-                        style="background:#9333ea"></i>交通阻塞</span>
+                        道路施工
 
-                    <span><i class="dot"
-                        style="background:#111827"></i>道路封閉</span>
+                    </span>
 
-                    <span><i class="dot"
-                        style="background:#2563eb"></i>常用路線／其他路況</span>
+                    <span>
 
-                    <span><i class="dot"
-                        style="background:#16a34a"></i>替代路線</span>
+                        <i class="dot"
+                            style="background:#dc2626"></i>
+
+                        交通事故
+
+                    </span>
+
+                    <span>
+
+                        <i class="dot"
+                            style="background:#9333ea"></i>
+
+                        交通阻塞
+
+                    </span>
+
+                    <span>
+
+                        <i class="dot"
+                            style="background:#111827"></i>
+
+                        道路封閉
+
+                    </span>
+
+                    <span>
+
+                        <i class="dot"
+                            style="background:#2563eb"></i>
+
+                        常用路線／其他路況
+
+                    </span>
+
+                    <span>
+
+                        <i class="dot"
+                            style="background:#16a34a"></i>
+
+                        推薦替代路線
+
+                    </span>
 
                 </div>
 
             </section>
 
-            <section class="panel">
 
-                <h2>替代路線分析</h2>
+            <!-- 替代路線分析 -->
 
-                <div id="analysis" class="small">
-                    若常用路線受阻，系統將分析替代路線
+            <section id="analysisPanel"
+                class="panel">
+
+                <h2>智慧替代路線分析</h2>
+
+                <p class="small">
+                    當常用路線受到影響時，
+                    系統將自動搜尋並比較可行的替代路線。
+                </p>
+
+                <button id="retryAnalysis"
+                    class="secondary">
+
+                    重新分析替代路線
+
+                </button>
+
+                <div id="analysis">
+
+                    <p class="small">
+                        目前沒有需要分析的路線。
+                    </p>
+
                 </div>
 
             </section>
+
+
+            <!-- 即時通報紀錄 -->
 
             <section class="panel">
 
                 <h2>即時路況紀錄</h2>
 
-                <p id="stats" class="small"></p>
+                <p id="stats"
+                    class="small">
+                </p>
 
                 <div id="list"></div>
 
@@ -229,7 +460,12 @@
 
 </main>
 
-<div id="toast" hidden></div>
+
+<div id="toast"
+    role="status"
+    hidden>
+</div>
+
 
 <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
@@ -239,7 +475,10 @@
     src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js">
 </script>
 
-<script type="module" src="script.js?v=60"></script>
+<script type="module"
+    src="script.js?v=61">
+</script>
 
 </body>
+
 </html>
