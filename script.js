@@ -1,1804 +1,958 @@
 
-// ==========================================
-// 苗栗路況通 5.1
-// Python 整合 + 道路自動辨識
-// ==========================================
+// 苗栗路況通 6.0
+
+import {
+    connectFirebase,
+    uploadReport,
+    deleteCloudReport
+} from "./firebase.js?v=60";
 
 const $ = id => document.getElementById(id);
 
-const roads = [
-    "中正路",
-    "中山路",
-    "民族路",
-    "復興路",
-    "恭敬路",
-    "新東街",
-    "至公路"
+const STORAGE = "miaoliPersonalV6";
+
+const ROADS = [
+    "中正路", "中山路", "民族路",
+    "復興路", "恭敬路", "新東街", "至公路"
 ];
 
-const colors = {
-    "道路施工": "#e88b13",
-    "交通事故": "#e53935",
-    "交通阻塞": "#a855f7",
-    "道路封閉": "#333333",
+const COLORS = {
+    "道路施工": "#f59e0b",
+    "交通事故": "#dc2626",
+    "交通阻塞": "#9333ea",
+    "道路封閉": "#111827",
     "其他路況": "#2563eb"
 };
 
-const center = [24.55, 120.818];
+let dispatch;
+let uid = "";
+let ready = false;
+let addresses = {};
 
-const storageKey = "miaoliReportsV2";
+let state = {
+    reports: [],
+    routes: [],
+    notifications: [],
+    routeStatus: {},
+    summary: {}
+};
 
-// ==========================================
-// 1. 建立 OpenStreetMap 地圖
-// ==========================================
+let drawMode = "";
+let finishedMode = "";
+let points = [];
+let drawing = false;
+let detectedStart = "";
+let detectedEnd = "";
+let drawingVersion = 0;
 
-const map = L.map("map").setView(center, 15);
+let analysisVersion = 0;
+let analysisQueue = Promise.resolve();
+
+const map = L.map("map").setView(
+    [24.55, 120.818], 15
+);
 
 L.tileLayer(
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     {
         maxZoom: 19,
-
-        attribution:
-            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        attribution: "&copy; OpenStreetMap contributors"
     }
 ).addTo(map);
 
-const layer = L.layerGroup().addTo(map);
+const reportLayer = L.layerGroup().addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+const alternativeLayer = L.layerGroup().addTo(map);
+const drawLayer = L.layerGroup().addTo(map);
 
-const draft = L.layerGroup().addTo(map);
+const alternatives = new Map();
 
-// ==========================================
-// 2. 基本變數
-// ==========================================
-
-let addresses = {};
-
-let points = [];
-
-let drawing = false;
-
-let down = false;
-
-let line = null;
-
-let py = null;
-
-let dispatch = null;
-
-let ready = false;
-
-let identifying = false;
-
-let drawingVersion = 0;
-
-let detectedRoad = "";
-
-let detectedStart = "";
-
-let detectedEnd = "";
-
-let lastRequest = 0;
-
-let reverseQueue = Promise.resolve();
-
-const reverseCache = new Map();
-
-const sleep = ms =>
-    new Promise(resolve => setTimeout(resolve, ms));
-
-// ==========================================
-// 3. 道路及門牌選單
-// ==========================================
-
-function option(select, value, text) {
-
-    select.add(new Option(text, value));
-}
-
-roads.forEach(road => {
-
-    option(
-        $("road"),
-        road,
-        road
-    );
-});
-
-function getAddresses(road) {
-
-    const rows = addresses[road];
-
-    if (!Array.isArray(rows)) {
-
-        return [];
-    }
-
-    return rows.filter(a =>
-
-        a.number != null &&
-
-        Number.isFinite(a.lat) &&
-
-        Number.isFinite(a.lng)
+function escapeHTML(value) {
+    return String(value ?? "").replace(
+        /[&<>"']/g,
+        c => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[c]
     );
 }
 
-function formatNumber(number) {
+function toast(message) {
+    $("toast").textContent = message;
+    $("toast").hidden = false;
 
-    if (!number || number === "門牌不明") {
+    clearTimeout(toast.timer);
 
-        return "門牌不明";
-    }
-
-    return String(number).endsWith("號")
-
-        ? String(number)
-
-        : String(number) + "號";
+    toast.timer = setTimeout(() => {
+        $("toast").hidden = true;
+    }, 5000);
 }
 
-function numbers() {
+function savedData() {
+    try {
+        return JSON.parse(
+            localStorage.getItem(STORAGE) || "{}"
+        );
+    } catch {
+        return {};
+    }
+}
 
+function savePersonal() {
+    localStorage.setItem(
+        STORAGE,
+        JSON.stringify({
+            routes: state.routes,
+            notifications: state.notifications
+        })
+    );
+}
+
+function callPython(request) {
+    if (!dispatch) {
+        throw new Error("Python 尚未完成初始化");
+    }
+
+    const result = JSON.parse(
+        dispatch(JSON.stringify(request))
+    );
+
+    if (!result.ok) {
+        throw new Error(result.error);
+    }
+
+    return result;
+}
+
+function applyState(result, notify = false) {
+    const oldIds = new Set(
+        state.notifications.map(n => n.id)
+    );
+
+    state = result;
+
+    savePersonal();
+    render();
+
+    if (notify) {
+        const fresh = state.notifications.filter(
+            n => !oldIds.has(n.id)
+        );
+
+        if (fresh.length) {
+            toast(
+                fresh.length === 1
+                    ? fresh[0].message
+                    : `收到 ${fresh.length} 則新路況通知`
+            );
+        }
+    }
+}
+
+function formatTime(value) {
+    return new Date(value).toLocaleString("zh-TW");
+}
+
+function updateAddresses() {
     const road = $("road").value;
 
-    const rows = getAddresses(road);
-
-    const sorted = rows.slice().sort(
-
-        (a, b) =>
-
-            String(a.number).localeCompare(
-
-                String(b.number),
-
-                "zh-TW",
-
-                { numeric: true }
-            )
+    const numbers = Object.keys(
+        addresses[road] || {}
+    ).sort((a, b) =>
+        a.localeCompare(b, "zh-TW", { numeric: true })
     );
 
     for (const id of ["start", "end"]) {
-
         const select = $(id);
-
-        select.replaceChildren();
-
-        option(
-
-            select,
-
-            "",
-
-            id === "start"
-
-                ? "起始門牌"
-
-                : "結束門牌"
+        select.replaceChildren(
+            new Option("請選擇門牌", "")
         );
 
-        for (const address of sorted) {
-
-            option(
-
-                select,
-
-                String(address.number),
-
-                formatNumber(address.number)
-            );
-        }
-
-        // 畫線後允許使用辨識出的門牌
-
-        if (points.length >= 2) {
-
-            option(
-
-                select,
-
-                "門牌不明",
-
-                "門牌不明"
-            );
-
-            const detected =
-
-                id === "start"
-
-                    ? detectedStart
-
-                    : detectedEnd;
-
-            if (
-
-                detected &&
-
-                road === detectedRoad
-
-            ) {
-
-                const exists = Array.from(
-
-                    select.options
-
-                ).some(o => o.value === detected);
-
-                if (!exists) {
-
-                    option(
-
-                        select,
-
-                        detected,
-
-                        formatNumber(detected)
-                        + "（附近門牌）"
-                    );
-                }
-
-                select.value = detected;
-
-            } else {
-
-                select.value = "門牌不明";
-            }
-        }
-
-        select.disabled =
-
-            !road ||
-
-            (
-                rows.length === 0 &&
-                points.length < 2
-            );
-    }
-
-    if (!road) {
-
-        $("hint").textContent =
-            "請先選擇道路，或使用地圖繪製。";
-
-    } else if (rows.length > 0) {
-
-        $("hint").textContent =
-
-            `已收錄 ${rows.length} 筆門牌。`;
-
-    } else if (points.length >= 2) {
-
-        $("hint").textContent =
-
-            "使用繪製座標及附近門牌進行通報。";
-
-    } else {
-
-        $("hint").textContent =
-
-            "尚無本地門牌資料，請使用地圖繪製。";
-    }
-}
-
-$("road").onchange = numbers;
-
-numbers();
-
-// ==========================================
-// 4. 更新按鈕狀態
-// ==========================================
-
-function updateButtons() {
-
-    $("submit").disabled =
-
-        !ready ||
-
-        drawing ||
-
-        down ||
-
-        identifying;
-
-    $("identify").disabled =
-
-        points.length < 2 ||
-
-        drawing ||
-
-        identifying;
-
-    $("clear").disabled = !ready;
-}
-
-// ==========================================
-// 5. 地圖繪製模式
-// ==========================================
-
-function mode(on) {
-
-    drawing = on;
-
-    $("map").classList.toggle(
-
-        "drawing",
-
-        on
-    );
-
-    const handlers = [
-
-        map.dragging,
-
-        map.touchZoom,
-
-        map.scrollWheelZoom,
-
-        map.doubleClickZoom
-    ];
-
-    for (const handler of handlers) {
-
-        if (on) {
-
-            handler.disable();
-
-        } else {
-
-            handler.enable();
+        for (const number of numbers) {
+            select.add(new Option(number, number));
         }
     }
 
-    updateButtons();
+    $("hint").textContent = numbers.length
+        ? "請選擇起始及結束門牌"
+        : "目前無靜態門牌資料，可繪製路段後辨識";
 }
 
-function clearDraft() {
+function setDetectedNumber(id, number) {
+    if (!number) return;
 
+    const select = $(id);
+
+    if (![...select.options].some(
+        option => option.value === number
+    )) {
+        select.add(new Option(number, number));
+    }
+
+    select.value = number;
+}
+
+function resetDrawing() {
     drawingVersion++;
-
-    identifying = false;
-
-    down = false;
-
+    drawing = false;
+    drawMode = "";
+    finishedMode = "";
     points = [];
-
-    line = null;
-
-    detectedRoad = "";
-
     detectedStart = "";
-
     detectedEnd = "";
 
-    draft.clearLayers();
+    drawLayer.clearLayers();
 
-    mode(false);
+    map.dragging.enable();
+    map.doubleClickZoom.enable();
 
-    numbers();
-
-    $("drawHint").textContent =
-
-        "沿道路畫線後將自動辨識道路及附近門牌。";
-
-    updateButtons();
+    $("drawHint").textContent = "尚未繪製路段";
+    $("finish").disabled = true;
+    $("identify").disabled = true;
+    $("saveRoute").disabled = true;
 }
 
-$("draw").onclick = () => {
+function startDrawing(mode) {
+    if (!ready) return;
 
-    clearDraft();
+    resetDrawing();
 
-    mode(true);
+    drawMode = mode;
+    drawing = true;
+
+    map.doubleClickZoom.disable();
+
+    $("finish").disabled = false;
 
     $("drawHint").textContent =
+        mode === "route"
+            ? "沿著常用路線逐點點擊，完成後按結束繪製"
+            : "沿著異常路段逐點點擊，完成後按結束繪製";
+}
 
-        "請按住滑鼠或手指，沿著道路畫線。";
-};
+function redrawDraft() {
+    drawLayer.clearLayers();
 
-$("cancel").onclick = clearDraft;
+    if (!points.length) return;
 
-$("reset").onclick = () => {
+    L.polyline(points, {
+        color: drawMode === "route"
+            ? "#2563eb"
+            : "#eab308",
+        weight: 6
+    }).addTo(drawLayer);
 
-    map.setView(center, 15);
-};
+    L.circleMarker(points[0], {
+        radius: 5,
+        color: "#142438"
+    }).addTo(drawLayer);
+}
 
-// ==========================================
-// 6. 取得使用者繪製的地圖座標
-// ==========================================
+map.on("click", event => {
+    if (!drawing) return;
 
-const el = $("map");
-
-function point(event) {
-
-    const rect = el.getBoundingClientRect();
-
-    const p = map.containerPointToLatLng([
-
-        event.clientX -
-
-            rect.left -
-
-            el.clientLeft,
-
-        event.clientY -
-
-            rect.top -
-
-            el.clientTop
+    points.push([
+        event.latlng.lat,
+        event.latlng.lng
     ]);
 
-    return [p.lat, p.lng];
-}
-
-// 開始畫線
-
-el.addEventListener(
-
-    "pointerdown",
-
-    event => {
-
-        if (
-
-            !drawing ||
-
-            down ||
-
-            event.button !== 0 ||
-
-            event.target.closest(".leaflet-control")
-
-        ) {
-
-            return;
-        }
-
-        event.preventDefault();
-
-        event.stopPropagation();
-
-        down = true;
-
-        el.setPointerCapture(event.pointerId);
-
-        points = [point(event)];
-
-        line = L.polyline(
-
-            points,
-
-            {
-
-                color: "#ffb900",
-
-                weight: 7,
-
-                opacity: 0.95
-            }
-
-        ).addTo(draft);
-
-        updateButtons();
-    },
-
-    true
-);
-
-// 持續畫線
-
-el.addEventListener(
-
-    "pointermove",
-
-    event => {
-
-        if (!down) return;
-
-        event.preventDefault();
-
-        const p = point(event);
-
-        if (
-
-            map.distance(
-
-                points.at(-1),
-
-                p
-
-            ) >= 2
-
-        ) {
-
-            points.push(p);
-
-            line.setLatLngs(points);
-        }
-    }
-);
-
-// 完成畫線
-
-el.addEventListener(
-
-    "pointerup",
-
-    event => {
-
-        if (!down) return;
-
-        down = false;
-
-        const p = point(event);
-
-        if (
-
-            map.distance(
-
-                points.at(-1),
-
-                p
-
-            ) >= 2
-
-        ) {
-
-            points.push(p);
-        }
-
-        if (
-
-            el.hasPointerCapture(event.pointerId)
-
-        ) {
-
-            el.releasePointerCapture(event.pointerId);
-        }
-
-        mode(false);
-
-        if (points.length < 2) {
-
-            clearDraft();
-
-            $("drawHint").textContent =
-
-                "繪製距離太短，請重新畫線。";
-
-            return;
-        }
-
-        line.setLatLngs(points);
-
-        numbers();
-
-        updateButtons();
-
-        // 畫線完成後自動辨識
-
-        identify();
-    }
-);
-
-el.addEventListener(
-
-    "pointercancel",
-
-    () => {
-
-        if (down) {
-
-            clearDraft();
-        }
-    }
-);
-
-// ==========================================
-// 7. 本地門牌座標比對
-// ==========================================
-
-function nearest(p, rows) {
-
-    let best = null;
-
-    let distance = Infinity;
-
-    for (const address of rows) {
-
-        const d = map.distance(
-
-            p,
-
-            [address.lat, address.lng]
-        );
-
-        if (d < distance) {
-
-            distance = d;
-
-            best = address;
-        }
+    redrawDraft();
+});
+
+$("draw").onclick = () => startDrawing("report");
+$("drawRoute").onclick = () => startDrawing("route");
+
+$("finish").onclick = () => {
+    if (points.length < 2) {
+        toast("請至少點選兩個位置");
+        return;
     }
 
-    return {
+    drawing = false;
+    finishedMode = drawMode;
 
-        best,
+    map.doubleClickZoom.enable();
 
-        distance
-    };
-}
+    $("finish").disabled = true;
+    $("identify").disabled = finishedMode !== "report";
+    $("saveRoute").disabled = finishedMode !== "route";
 
-function identifyLocal(start, end) {
+    $("drawHint").textContent =
+        finishedMode === "route"
+            ? "常用路線已完成，請輸入名稱並儲存"
+            : "異常路段已完成，可辨識道路或直接通報";
+};
 
-    let best = null;
+$("cancel").onclick = resetDrawing;
 
-    for (const road of roads) {
+$("reset").onclick = () => {
+    map.setView([24.55, 120.818], 15);
+};
 
-        const rows = getAddresses(road);
+$("road").onchange = updateAddresses;
 
-        const a = nearest(start, rows);
+// 道路與門牌辨識
 
-        const b = nearest(end, rows);
+let reverseQueue = Promise.resolve();
+const reverseCache = new Map();
 
-        if (
+function reverseGeocode(point) {
+    const key = point.map(v => v.toFixed(5)).join(",");
 
-            a.best &&
-
-            b.best &&
-
-            a.distance <= 40 &&
-
-            b.distance <= 40
-
-        ) {
-
-            const score =
-
-                a.distance + b.distance;
-
-            if (!best || score < best.score) {
-
-                best = {
-
-                    road,
-
-                    start: String(a.best.number),
-
-                    end: String(b.best.number),
-
-                    score
-                };
-            }
-        }
-    }
-
-    return best;
-}
-
-// ==========================================
-// 8. 網路查詢逾時機制
-// ==========================================
-
-async function fetchWithTimeout(
-
-    url,
-
-    timeout = 8000
-
-) {
-
-    const controller = new AbortController();
-
-    const timer = setTimeout(
-
-        () => controller.abort(),
-
-        timeout
-    );
-
-    try {
-
-        const response = await fetch(
-
-            url,
-
-            {
-
-                signal: controller.signal
-            }
-        );
-
-        if (!response.ok) {
-
-            throw new Error(
-
-                "HTTP " + response.status
-            );
-        }
-
-        return await response.text();
-
-    } finally {
-
-        clearTimeout(timer);
-    }
-}
-
-// ==========================================
-// 9. Nominatim 反向地理編碼
-// 經緯度轉換為附近地址
-// ==========================================
-
-async function reverseGeocode(p) {
-
-    const cacheKey =
-
-        p[0].toFixed(5) + "," +
-
-        p[1].toFixed(5);
-
-    // 優先使用之前的查詢結果
-
-    if (reverseCache.has(cacheKey)) {
-
-        return reverseCache.get(cacheKey);
+    if (reverseCache.has(key)) {
+        return Promise.resolve(reverseCache.get(key));
     }
 
     const task = reverseQueue.then(async () => {
-
-        if (reverseCache.has(cacheKey)) {
-
-            return reverseCache.get(cacheKey);
-        }
-
-        // 避免短時間內連續大量查詢
-
-        const wait = Math.max(
-
-            0,
-
-            1100 - (Date.now() - lastRequest)
+        const url = new URL(
+            "https://nominatim.openstreetmap.org/reverse"
         );
 
-        await sleep(wait);
-
-        lastRequest = Date.now();
-
-        const params = new URLSearchParams({
-
+        url.search = new URLSearchParams({
             format: "jsonv2",
-
-            lat: String(p[0]),
-
-            lon: String(p[1]),
-
-            zoom: "18",
-
-            addressdetails: "1",
-
+            lat: point[0],
+            lon: point[1],
+            zoom: 18,
+            addressdetails: 1,
             "accept-language": "zh-TW"
         });
 
-        const url =
+        const response = await fetch(url, {
+            signal: AbortSignal.timeout(10000)
+        });
 
-            "https://nominatim.openstreetmap.org/reverse?"
-
-            + params.toString();
-
-        try {
-
-            const raw = await fetchWithTimeout(
-
-                url,
-
-                8000
-            );
-
-            const result = JSON.parse(raw);
-
-            if (result.error || !result.address) {
-
-                return null;
-            }
-
-            const address = result.address;
-
-            const road =
-
-                address.road ||
-
-                address.pedestrian ||
-
-                address.residential ||
-
-                address.street ||
-
-                "";
-
-            const number = String(
-
-                address.house_number || ""
-
-            ).replace(/號$/, "");
-
-            const data = {
-
-                road,
-
-                number,
-
-                displayName:
-
-                    result.display_name || ""
-            };
-
-            reverseCache.set(cacheKey, data);
-
-            return data;
-
-        } catch (error) {
-
-            console.warn(
-
-                "地址辨識失敗：",
-
-                error
-            );
-
-            return null;
+        if (!response.ok) {
+            throw new Error("道路辨識服務暫時無法使用");
         }
+
+        const data = await response.json();
+        const address = data.address || {};
+
+        const roadText = [
+            address.road,
+            address.pedestrian,
+            address.residential
+        ].filter(Boolean).join(" ");
+
+        const result = {
+            road: ROADS.find(
+                road => roadText.includes(road)
+            ) || "",
+            number: address.house_number || ""
+        };
+
+        reverseCache.set(key, result);
+
+        return result;
     });
 
-    reverseQueue = task.catch(() => null);
+    reverseQueue = task.catch(() => {}).then(
+        () => new Promise(resolve =>
+            setTimeout(resolve, 1200)
+        )
+    );
 
     return task;
 }
 
-// ==========================================
-// 10. 確認道路名稱
-// ==========================================
-
-function matchRoad(data) {
-
-    if (!data) return "";
-
-    const text = String(
-
-        data.road || ""
-
-    ).trim();
-
-    // 避免把巷弄直接誤認成主要道路
-
-    return roads.find(
-
-        road => text === road
-
-    ) || "";
-}
-
-// ==========================================
-// 11. 自動辨識道路及門牌
-// ==========================================
-
-async function identify() {
-
-    if (
-
-        points.length < 2 ||
-
-        identifying
-
-    ) {
-
-        return;
-    }
+$("identify").onclick = async () => {
+    if (finishedMode !== "report") return;
 
     const version = drawingVersion;
+    const first = points[0];
+    const last = points[points.length - 1];
 
-    const startPoint = [...points[0]];
-
-    const endPoint = [...points.at(-1)];
-
-    const middlePoint = [
-
-        ...points[Math.floor(points.length / 2)]
-    ];
-
-    identifying = true;
-
-    detectedRoad = "";
-
-    detectedStart = "";
-
-    detectedEnd = "";
-
-    numbers();
-
-    updateButtons();
-
-    $("drawHint").textContent =
-
-        "正在辨識道路及附近門牌……";
+    $("identify").disabled = true;
+    $("drawHint").textContent = "正在辨識道路與門牌……";
 
     try {
+        const start = await reverseGeocode(first);
+        const end = await reverseGeocode(last);
 
-        // A. 優先使用本地門牌資料
+        if (version !== drawingVersion) return;
 
-        const local = identifyLocal(
+        if (start.road && start.road === end.road) {
+            $("road").value = start.road;
 
-            startPoint,
+            updateAddresses();
 
-            endPoint
-        );
+            detectedStart = start.number;
+            detectedEnd = end.number;
 
-        if (local) {
-
-            if (version !== drawingVersion) {
-
-                return;
-            }
-
-            detectedRoad = local.road;
-
-            detectedStart = local.start;
-
-            detectedEnd = local.end;
-
-            $("road").value = detectedRoad;
-
-            numbers();
+            setDetectedNumber("start", detectedStart);
+            setDetectedNumber("end", detectedEnd);
 
             $("drawHint").textContent =
-
-                `附近門牌：${detectedRoad} ` +
-
-                `${formatNumber(detectedStart)} 至 ` +
-
-                `${formatNumber(detectedEnd)}，請確認。`;
-
-            return;
-        }
-
-        // B. 本地找不到時，使用線上辨識
-
-        $("drawHint").textContent =
-
-            "正在辨識起始位置……";
-
-        const a = await reverseGeocode(
-
-            startPoint
-        );
-
-        if (version !== drawingVersion) {
-
-            return;
-        }
-
-        $("drawHint").textContent =
-
-            "正在辨識結束位置……";
-
-        const b = await reverseGeocode(
-
-            endPoint
-        );
-
-        if (version !== drawingVersion) {
-
-            return;
-        }
-
-        const roadA = matchRoad(a);
-
-        const roadB = matchRoad(b);
-
-        let road = "";
-
-        // 起點與終點辨識結果相同
-
-        if (roadA && roadA === roadB) {
-
-            road = roadA;
-
+                `推估道路：${start.road}，請確認門牌`;
         } else {
-
-            // 路口可能辨識到其他道路
-            // 再查詢繪製路線的中間位置
-
             $("drawHint").textContent =
-
-                "正在確認道路名稱……";
-
-            const middle = await reverseGeocode(
-
-                middlePoint
-            );
-
-            if (version !== drawingVersion) {
-
-                return;
-            }
-
-            road = matchRoad(middle);
-
-            // 中間位置沒有結果時，
-            // 使用唯一可確認的端點道路
-
-            if (!road) {
-
-                if (roadA && !roadB) {
-
-                    road = roadA;
-
-                } else if (roadB && !roadA) {
-
-                    road = roadB;
-                }
-            }
+                "無法確認單一道路，請手動選擇道路";
         }
-
-        if (!road) {
-
-            numbers();
-
-            $("drawHint").textContent =
-
-                "畫線已保留，但無法確認道路。" +
-
-                "請手動選擇道路後通報。";
-
-            return;
-        }
-
-        detectedRoad = road;
-
-        // 只採用相同道路的附近門牌
-        // 避免把其他道路門牌填入
-
-        detectedStart =
-
-            roadA === road && a.number
-
-                ? a.number
-
-                : "";
-
-        detectedEnd =
-
-            roadB === road && b.number
-
-                ? b.number
-
-                : "";
-
-        // 本地資料作為門牌補充
-
-        const rows = getAddresses(road);
-
-        if (!detectedStart) {
-
-            const near = nearest(
-
-                startPoint,
-
-                rows
-            );
-
-            if (near.best && near.distance <= 40) {
-
-                detectedStart = String(
-
-                    near.best.number
-                );
-            }
-        }
-
-        if (!detectedEnd) {
-
-            const near = nearest(
-
-                endPoint,
-
-                rows
-            );
-
-            if (near.best && near.distance <= 40) {
-
-                detectedEnd = String(
-
-                    near.best.number
-                );
-            }
-        }
-
-        // 自動填入通報表單
-
-        $("road").value = detectedRoad;
-
-        numbers();
-
-        $("drawHint").textContent =
-
-            `推估道路：${detectedRoad}｜` +
-
-            `起點：${formatNumber(detectedStart)}｜` +
-
-            `終點：${formatNumber(detectedEnd)}。` +
-
-            "請確認後送出通報。";
 
     } catch (error) {
-
         if (version === drawingVersion) {
-
             $("drawHint").textContent =
-
-                "辨識失敗，繪製路段仍已保留。" +
-
-                "請手動選擇道路後通報。";
+                "辨識失敗，畫線仍已保留，可手動通報";
         }
-
-        console.error(error);
-
     } finally {
-
         if (version === drawingVersion) {
-
-            identifying = false;
-
-            updateButtons();
+            $("identify").disabled = false;
         }
     }
-}
+};
 
-// 手動重新辨識按鈕
+// 新增雲端路況通報
 
-$("identify").onclick = identify;
-
-// ==========================================
-// 12. 顯示 Python 回傳的通報紀錄
-// ==========================================
-
-function render(result) {
-
-    layer.clearLayers();
-
-    $("list").replaceChildren();
-
-    const summary = result.summary;
-
-    $("stats").textContent =
-
-        `共 ${summary.total} 筆｜` +
-
-        Object.entries(summary.types)
-
-            .map(
-
-                ([k, v]) => `${k} ${v} 筆`
-
-            ).join("、");
-
-    if (result.reports.length === 0) {
-
-        $("list").textContent =
-
-            "目前沒有路況通報";
-    }
-
-    for (const report of result.reports) {
-
-        if (
-
-            !Array.isArray(report.points) ||
-
-            report.points.length < 2
-
-        ) {
-
-            continue;
-        }
-
-        const color =
-
-            colors[report.type] || "#2563eb";
-
-        const roadLine = L.polyline(
-
-            report.points,
-
-            {
-
-                color,
-
-                weight: 7,
-
-                opacity: 0.9,
-
-                dashArray:
-
-                    String(report.mode || "")
-
-                        .includes("直線")
-
-                        ? "8 8"
-
-                        : null
-            }
-
-        ).addTo(layer);
-
-        const title =
-
-            `${report.road} ` +
-
-            `${formatNumber(report.startNumber)} 至 ` +
-
-            `${formatNumber(report.endNumber)}｜` +
-
-            `${report.type}`;
-
-        // 地圖資訊視窗
-
-        const popup = document.createElement("div");
-
-        const heading = document.createElement("strong");
-
-        heading.textContent = title;
-
-        const description = document.createElement("p");
-
-        description.textContent = report.description;
-
-        const time = document.createElement("small");
-
-        time.textContent = report.time;
-
-        popup.append(
-
-            heading,
-
-            description,
-
-            time
-        );
-
-        roadLine.bindPopup(popup);
-
-        // 起點及終點標記
-
-        for (const p of [
-
-            report.points[0],
-
-            report.points.at(-1)
-
-        ]) {
-
-            const marker = L.circleMarker(
-
-                p,
-
-                {
-
-                    radius: 7,
-
-                    color: "white",
-
-                    weight: 2,
-
-                    fillColor: color,
-
-                    fillOpacity: 1
-                }
-
-            ).addTo(layer);
-
-            const info =
-
-                document.createElement("div");
-
-            info.textContent = title;
-
-            marker.bindPopup(info);
-        }
-
-        // 通報列表
-
-        const item = document.createElement("div");
-
-        item.className = "record";
-
-        const text = document.createElement("p");
-
-        text.textContent =
-
-            title + "｜" +
-
-            report.description + "｜" +
-
-            report.time + "｜" +
-
-            (report.mode || "");
-
-        // 定位按鈕
-
-        const locate = document.createElement("button");
-
-        locate.textContent = "定位";
-
-        locate.onclick = () => {
-
-            map.fitBounds(
-
-                roadLine.getBounds(),
-
-                {
-
-                    maxZoom: 17,
-
-                    padding: [30, 30]
-                }
-            );
-
-            roadLine.openPopup();
-        };
-
-        // 刪除按鈕
-
-        const del = document.createElement("button");
-
-        del.textContent = "刪除";
-
-        del.onclick = () => {
-
-            call({
-
-                action: "delete",
-
-                id: report.id
-            });
-        };
-
-        item.append(
-
-            text,
-
-            locate,
-
-            del
-        );
-
-        $("list").append(item);
-    }
-}
-
-// ==========================================
-// 13. 呼叫 Python main.py
-// ==========================================
-
-function call(request) {
-
-    if (!dispatch) {
-
-        $("status").textContent =
-
-            "Python 尚未完成啟動。";
-
-        return false;
-    }
-
-    try {
-
-        const result = JSON.parse(
-
-            dispatch(
-
-                JSON.stringify(request)
-            )
-        );
-
-        if (!result.ok) {
-
-            throw new Error(result.error);
-        }
-
-        // 顯示 U1358025.py 彙整後的資料
-
-        render(result);
-
-        // 保存 Python 資料庫內容
-
-        try {
-
-            localStorage.setItem(
-
-                storageKey,
-
-                JSON.stringify(result.reports)
-            );
-
-            $("status").textContent =
-
-                "Python 處理成功";
-
-        } catch {
-
-            $("status").textContent =
-
-                "處理成功，但無法保存至瀏覽器。";
-        }
-
-        return true;
-
-    } catch (error) {
-
-        $("status").textContent =
-
-            error.message;
-
-        return false;
-    }
-}
-
-// ==========================================
-// 14. 送出路況通報
-// ==========================================
-
-$("form").onsubmit = event => {
-
+$("form").onsubmit = async event => {
     event.preventDefault();
 
-    if (!ready) {
+    if (!ready) return;
 
-        $("status").textContent =
+    $("submit").disabled = true;
 
-            "請等待 Python 完成啟動。";
-
-        return;
-    }
-
-    if (drawing || down || identifying) {
-
-        return;
-    }
-
-    const road = $("road").value;
-
-    if (!roads.includes(road)) {
-
-        $("status").textContent =
-
-            "請先選擇道路名稱。";
-
-        return;
-    }
-
-    const data = {
-
-        road,
-
-        type: $("type").value,
-
-        startNumber: $("start").value,
-
-        endNumber: $("end").value,
-
-        description:
-
-            $("description").value.trim(),
-
-        points: points.map(p => [...p])
-    };
-
-    // main.py 呼叫 U1358020.py
-    // 驗證及建立通報
-    // 再由 U1358025.py 彙整資料
-
-    const success = call({
-
-        action: "submit",
-
-        data
-    });
-
-    if (success) {
-
-        if (points.length >= 2) {
-
-            map.fitBounds(
-
-                L.latLngBounds(points),
-
-                {
-
-                    maxZoom: 17,
-
-                    padding: [30, 30]
-                }
-            );
-        }
-
-        clearDraft();
-
-        $("form").reset();
-
-        numbers();
-    }
-};
-
-// ==========================================
-// 15. 清除全部通報
-// ==========================================
-
-$("clear").onclick = () => {
-
-    if (confirm("確定清除全部通報？")) {
-
-        call({
-
-            action: "clear"
+    try {
+        const result = callPython({
+            action: "submit",
+            data: {
+                road: $("road").value,
+                type: $("type").value,
+                startNumber: $("start").value,
+                endNumber: $("end").value,
+                description: $("description").value,
+                points: finishedMode === "report"
+                    ? points
+                    : []
+            }
         });
+
+        await uploadReport(result.result);
+
+        $("description").value = "";
+        resetDrawing();
+
+        toast("通報成功，已同步至雲端");
+
+    } catch (error) {
+        toast(error.message);
+    } finally {
+        $("submit").disabled = !ready;
     }
 };
 
-// ==========================================
-// 16. 讀取 GitHub 專案檔案
-// ==========================================
+// 儲存常用路線
 
-async function fetchFile(name) {
-
-    return fetchWithTimeout(
-
-        "./" + name + "?v=53",
-
-        10000
-    );
-}
-
-// ==========================================
-// 17. Python 啟動逾時機制
-// ==========================================
-
-async function startPython() {
-
-    let timer;
+$("saveRoute").onclick = () => {
+    if (finishedMode !== "route") return;
 
     try {
+        const result = callPython({
+            action: "add_route",
+            data: {
+                name: $("routeName").value,
+                points
+            }
+        });
 
-        return await Promise.race([
+        applyState(result, true);
 
-            loadPyodide({
+        $("routeName").value = "";
 
-                indexURL:
+        resetDrawing();
 
-                    "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"
-            }),
+        toast("常用路線已儲存");
 
-            new Promise((resolve, reject) => {
+        scheduleAnalysis();
 
-                timer = setTimeout(
-
-                    () => reject(
-
-                        new Error("Python 啟動逾時")
-                    ),
-
-                    60000
-                );
-            })
-
-        ]);
-
-    } finally {
-
-        clearTimeout(timer);
+    } catch (error) {
+        toast(error.message);
     }
+};
+
+// 通知系統
+
+$("bell").onclick = () => {
+    const panel = $("notificationPanel");
+
+    panel.hidden = !panel.hidden;
+};
+
+$("markRead").onclick = () => {
+    applyState(callPython({
+        action: "read_notifications"
+    }));
+};
+
+$("closeNotifications").onclick = () => {
+    $("notificationPanel").hidden = true;
+};
+
+function renderNotifications() {
+    const unread = state.summary.unread || 0;
+
+    $("unread").textContent = unread;
+    $("unread").hidden = unread === 0;
+
+    $("notificationList").innerHTML =
+        state.notifications.length
+            ? state.notifications.map(n => `
+                <div class="item ${n.read ? "" : "unread"}">
+                    <strong>${escapeHTML(n.routeName)}</strong>
+                    <p>${escapeHTML(n.message)}</p>
+                    <div class="small">
+                        ${escapeHTML(formatTime(n.time))}
+                    </div>
+                    <button class="secondary full"
+                        data-route="${escapeHTML(n.routeId)}">
+                        查看常用路線
+                    </button>
+                </div>
+            `).join("")
+            : '<p class="small">目前沒有路況通知</p>';
 }
 
-// ==========================================
-// 18. 初始化 Python 執行環境
-// ==========================================
+// 地圖及清單呈現
 
-async function init() {
+function render() {
+    reportLayer.clearLayers();
+    routeLayer.clearLayers();
 
-    try {
+    for (const report of state.reports) {
+        if (!Array.isArray(report.points)) continue;
 
-        if (typeof loadPyodide !== "function") {
+        L.polyline(report.points, {
+            color: COLORS[report.type] || "#64748b",
+            weight: 7
+        }).bindPopup(`
+            <strong>${escapeHTML(report.road)}</strong><br>
+            ${escapeHTML(report.type)}<br>
+            ${escapeHTML(report.description)}
+        `).addTo(reportLayer);
+    }
 
-            throw new Error(
+    for (const route of state.routes) {
+        L.polyline(route.points, {
+            color: "#2563eb",
+            weight: 4,
+            opacity: 0.65,
+            dashArray: "8 6"
+        }).bindTooltip(
+            escapeHTML(route.name)
+        ).addTo(routeLayer);
+    }
 
-                "Python 載入器無法使用"
-            );
-        }
+    $("stats").textContent =
+        `目前共有 ${state.reports.length} 筆雲端通報`;
 
-        // 讀取本地門牌資料
+    $("list").innerHTML = state.reports.length
+        ? state.reports.map(report => `
+            <div class="item">
+                <h3>${escapeHTML(report.road)}</h3>
+                <strong style="color:${COLORS[report.type] || "#64748b"}">
+                    ${escapeHTML(report.type)}
+                </strong>
+                <p>${escapeHTML(report.startNumber || "未確認")}
+                    ～ ${escapeHTML(report.endNumber || "未確認")}</p>
+                <p>${escapeHTML(report.description)}</p>
+                <div class="small">
+                    ${escapeHTML(formatTime(report.time))}
+                </div>
+                <div class="buttons">
+                    <button class="secondary"
+                        data-report="${escapeHTML(report.id)}">
+                        地圖定位
+                    </button>
+                    ${report.uid === uid ? `
+                        <button class="danger"
+                            data-delete-report="${escapeHTML(report.id)}">
+                            刪除
+                        </button>
+                    ` : ""}
+                </div>
+            </div>
+        `).join("")
+        : '<p class="small">目前沒有路況通報</p>';
 
-        $("status").textContent =
+    $("routes").innerHTML = state.routes.length
+        ? state.routes.map(route => {
+            const status = state.routeStatus[route.id] || {};
+            const affected = status.affected || [];
+            const alt = alternatives.get(route.id);
 
-            "正在讀取門牌資料庫……";
+            let analysis = "";
 
-        try {
-
-            addresses = JSON.parse(
-
-                await fetchFile("addresses.json")
-            );
-
-            if (
-
-                !addresses ||
-
-                typeof addresses !== "object"
-
-            ) {
-
-                addresses = {};
+            if (affected.length) {
+                if (alt?.status === "success") {
+                    analysis = `
+                        <p class="good">
+                            已找到避開通報的替代路線
+                        </p>
+                        <div class="small">
+                            預估 ${Math.ceil(alt.route.duration / 60)} 分鐘，
+                            ${(alt.route.distance / 1000).toFixed(2)} 公里
+                        </div>
+                        <button class="full"
+                            data-alternative="${escapeHTML(route.id)}">
+                            顯示替代路線
+                        </button>
+                    `;
+                } else {
+                    analysis = `<p class="small">${
+                        escapeHTML(alt?.message || "等待替代路線分析")
+                    }</p>`;
+                }
             }
 
-        } catch {
+            return `
+                <div class="item">
+                    <h3>${escapeHTML(route.name)}</h3>
+                    <div class="small">
+                        繪製距離約
+                        ${((status.distance || 0) / 1000).toFixed(2)} 公里
+                    </div>
+                    <p class="${affected.length ? "warning" : "good"}">
+                        ${affected.length
+                            ? `受到 ${affected.length} 筆通報影響`
+                            : "目前無異常通報"}
+                    </p>
+                    ${analysis}
+                    <div class="buttons">
+                        <button class="secondary"
+                            data-route="${escapeHTML(route.id)}">
+                            查看
+                        </button>
+                        <button class="danger"
+                            data-delete-route="${escapeHTML(route.id)}">
+                            刪除
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("")
+        : '<p class="small">尚未建立常用路線</p>';
 
+    renderNotifications();
+}
+
+// OSRM 替代路線分析
+
+async function requestRoutes(points, alternative = true) {
+    const coordinates = points.map(
+        p => `${p[1]},${p[0]}`
+    ).join(";");
+
+    const url =
+        `https://router.project-osrm.org/route/v1/driving/${coordinates}` +
+        `?alternatives=${alternative}&overview=full&geometries=geojson`;
+
+    const response = await fetch(url, {
+        signal: AbortSignal.timeout(15000)
+    });
+
+    if (!response.ok) {
+        throw new Error("路線規劃服務暫時無法使用");
+    }
+
+    const data = await response.json();
+
+    if (data.code !== "Ok") {
+        throw new Error("無法取得道路路線");
+    }
+
+    return data.routes.map(route => ({
+        points: route.geometry.coordinates.map(
+            p => [p[1], p[0]]
+        ),
+        duration: route.duration,
+        distance: route.distance
+    }));
+}
+
+function scheduleAnalysis() {
+    const version = ++analysisVersion;
+
+    alternatives.clear();
+    alternativeLayer.clearLayers();
+
+    $("analysis").textContent =
+        "若常用路線受阻，系統將分析替代路線";
+
+    render();
+
+    analysisQueue = analysisQueue
+        .catch(() => {})
+        .then(async () => {
+            if (version !== analysisVersion) return;
+
+            for (const route of state.routes) {
+                if (version !== analysisVersion) return;
+
+                const affected =
+                    state.routeStatus[route.id]?.affected || [];
+
+                if (!affected.length) continue;
+
+                alternatives.set(route.id, {
+                    status: "loading",
+                    message: "正在分析替代路線……"
+                });
+
+                render();
+
+                try {
+                    const candidates = await requestRoutes([
+                        route.start,
+                        route.end
+                    ]);
+
+                    if (version !== analysisVersion) return;
+
+                    // 以繪製路線的距離估算基準車程。
+                    // 暫定平均速度為每小時 30 公里。
+                    const distance =
+                        state.routeStatus[route.id].distance;
+
+                    const baseline = distance / (30000 / 3600);
+
+                    const result = callPython({
+                        action: "analyze",
+                        candidates,
+                        baseline
+                    });
+
+                    if (result.result) {
+                        alternatives.set(route.id, {
+                            status: "success",
+                            route: result.result,
+                            baseline
+                        });
+                    } else {
+                        alternatives.set(route.id, {
+                            status: "empty",
+                            message: "目前沒有可確認避開通報的候選路線"
+                        });
+                    }
+
+                } catch (error) {
+                    if (version !== analysisVersion) return;
+
+                    alternatives.set(route.id, {
+                        status: "error",
+                        message: error.message
+                    });
+                }
+
+                render();
+
+                await new Promise(resolve =>
+                    setTimeout(resolve, 1200)
+                );
+            }
+        });
+}
+
+function showAlternative(id) {
+    const alternative = alternatives.get(id);
+
+    if (alternative?.status !== "success") return;
+
+    const route = alternative.route;
+
+    alternativeLayer.clearLayers();
+
+    const line = L.polyline(route.points, {
+        color: "#16a34a",
+        weight: 7
+    }).addTo(alternativeLayer);
+
+    map.fitBounds(line.getBounds(), {
+        padding: [30, 30]
+    });
+
+    const originalMinutes =
+        Math.ceil(alternative.baseline / 60);
+
+    const newMinutes =
+        Math.ceil(route.duration / 60);
+
+    const difference =
+        newMinutes - originalMinutes;
+
+    $("analysis").innerHTML = `
+        <strong class="good">建議替代路線</strong>
+        <p>原路線粗估：${originalMinutes} 分鐘</p>
+        <p>替代路線預估：${newMinutes} 分鐘</p>
+        <p>時間差：${difference > 0 ? "+" : ""}${difference} 分鐘</p>
+        <p>距離：${(route.distance / 1000).toFixed(2)} 公里</p>
+        <p>${route.similarTime
+            ? "符合車程相近的推薦條件"
+            : "車程可能較長，但已避開現有通報"}</p>
+        <div class="small">
+            原路線以平均時速 30 公里粗估；
+            替代路線由 OSRM 提供，非即時車流資料。
+        </div>
+    `;
+}
+
+// 清單按鈕
+
+document.addEventListener("click", async event => {
+    const button = event.target.closest("button");
+
+    if (!button) return;
+
+    const data = button.dataset;
+
+    if (data.route) {
+        const route = state.routes.find(
+            r => r.id === data.route
+        );
+
+        if (route) {
+            map.fitBounds(L.latLngBounds(route.points));
+            $("notificationPanel").hidden = true;
+        }
+    }
+
+    if (data.report) {
+        const report = state.reports.find(
+            r => r.id === data.report
+        );
+
+        if (report) {
+            map.fitBounds(L.latLngBounds(report.points));
+        }
+    }
+
+    if (data.deleteRoute) {
+        if (!confirm("確定刪除此常用路線？")) return;
+
+        applyState(callPython({
+            action: "delete_route",
+            id: data.deleteRoute
+        }));
+
+        scheduleAnalysis();
+    }
+
+    if (data.deleteReport) {
+        if (!confirm("確定刪除此路況通報？")) return;
+
+        try {
+            await deleteCloudReport(data.deleteReport);
+            toast("通報已刪除");
+        } catch (error) {
+            toast(error.message);
+        }
+    }
+
+    if (data.alternative) {
+        showAlternative(data.alternative);
+    }
+});
+
+// 初始化 Python 與 Firebase
+
+async function initialize() {
+    try {
+        $("status").textContent = "正在載入 Python……";
+
+        const py = await loadPyodide();
+
+        for (const filename of [
+            "database.py",
+            "U1358020.py",
+            "U1358025.py",
+            "main.py"
+        ]) {
+            const response = await fetch(
+                `./${filename}?v=60`,
+                { cache: "no-store" }
+            );
+
+            if (!response.ok) {
+                throw new Error(`無法載入 ${filename}`);
+            }
+
+            py.FS.writeFile(
+                filename,
+                await response.text()
+            );
+        }
+
+        py.runPython(`
+import sys
+sys.path.insert(0, ".")
+import main
+        `);
+
+        dispatch = py.runPython("main.dispatch");
+
+        try {
+            const response = await fetch(
+                "./addresses.json?v=60"
+            );
+
+            if (response.ok) {
+                addresses = await response.json();
+            }
+        } catch {
             addresses = {};
         }
 
-        numbers();
+        applyState(callPython({
+            action: "init",
+            data: {
+                ...savedData(),
+                reports: []
+            },
+            addresses
+        }));
 
-        // 啟動 Pyodide
+        updateAddresses();
 
         $("status").textContent =
+            "Python 已啟動，正在連接 Firebase……";
 
-            "正在啟動 Python 執行環境……";
+        uid = await connectFirebase(
+            reports => {
+                try {
+                    applyState(callPython({
+                        action: "sync",
+                        reports
+                    }), true);
 
-        py = await startPython();
+                    scheduleAnalysis();
 
-        // 讀取四份 Python 程式
+                    $("status").textContent =
+                        "Python 運作中｜Firebase 路況同步已連線";
 
-        const files = [
-
-            "database.py",
-
-            "U1358020.py",
-
-            "U1358025.py",
-
-            "main.py"
-        ];
-
-        for (const name of files) {
-
-            $("status").textContent =
-
-                "正在載入 " + name + "……";
-
-            py.FS.writeFile(
-
-                name,
-
-                await fetchFile(name)
-            );
-        }
-
-        // 載入 main.py
-
-        py.runPython(
-
-            'import sys\n' +
-
-            'sys.path.insert(0, ".")\n' +
-
-            'import main'
+                } catch (error) {
+                    toast(error.message);
+                }
+            },
+            error => {
+                $("status").textContent =
+                    `Firebase 同步失敗：${error.message}`;
+            }
         );
-
-        dispatch = py.runPython(
-
-            "main.dispatch"
-        );
-
-        // 還原瀏覽器中的通報資料
-
-        let reports = [];
-
-        try {
-
-            reports = JSON.parse(
-
-                localStorage.getItem(storageKey)
-
-                || "[]"
-
-            ).filter(
-
-                r =>
-
-                    r &&
-
-                    r.id &&
-
-                    r.type &&
-
-                    Array.isArray(r.points) &&
-
-                    r.points.length >= 2 &&
-
-                    r.points.every(p =>
-
-                        Array.isArray(p) &&
-
-                        p.length === 2 &&
-
-                        p.every(Number.isFinite)
-                    )
-            );
-
-        } catch {
-
-            reports = [];
-        }
-
-        // 初始化 Python 資料庫
-
-        const success = call({
-
-            action: "init",
-
-            reports,
-
-            addresses
-        });
-
-        if (!success) {
-
-            throw new Error(
-
-                $("status").textContent
-            );
-        }
 
         ready = true;
 
-        updateButtons();
+        $("submit").disabled = false;
+        $("draw").disabled = false;
+        $("drawRoute").disabled = false;
 
-        $("status").textContent =
-
-            "Python 已啟動，可以開始通報";
+        render();
 
     } catch (error) {
-
-        ready = false;
-
-        updateButtons();
-
         $("status").textContent =
-
-            "啟動失敗：" +
-
-            error.message +
-
-            "，請重新整理。";
+            `初始化失敗：${error.message}`;
 
         console.error(error);
     }
 }
 
-// ==========================================
-// 19. 網頁初始化
-// ==========================================
-
-window.addEventListener(
-
-    "resize",
-
-    () => map.invalidateSize()
-);
-
-setTimeout(
-
-    () => map.invalidateSize(),
-
-    500
-);
-
-updateButtons();
-
-init();
+initialize();
