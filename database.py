@@ -1,44 +1,66 @@
 
-# 路況通報資料庫
-
 reports = []
+routes = []
+notifications = []
 
-
-# 還原先前儲存的通報
 
 def restore(data):
+    global reports, routes, notifications
 
+    reports = data.get("reports", [])
+    routes = data.get("routes", [])
+    notifications = data.get("notifications", [])
+
+
+def sync_reports(data):
     global reports
+    reports = data
 
-    reports = data if isinstance(data, list) else []
-
-
-# 取得全部通報
 
 def get_reports():
-
-    return list(reports)
-
-
-# 新增通報
-
-def add_report(report):
-
-    reports.insert(0, report)
+    return reports
 
 
-# 刪除指定通報
+def get_routes():
+    return routes
 
-def delete_report(id):
 
-    reports[:] = [
-        r for r in reports
-        if r['id'] != id
+def get_notifications():
+    return notifications
+
+
+def add_route(route):
+    routes.insert(0, route)
+
+
+def delete_route(route_id):
+    routes[:] = [
+        r for r in routes
+        if r["id"] != route_id
+    ]
+
+    notifications[:] = [
+        n for n in notifications
+        if n["routeId"] != route_id
     ]
 
 
-# 清除全部通報
+def add_notification(notification):
+    if not any(
+        n["id"] == notification["id"]
+        for n in notifications
+    ):
+        notifications.insert(0, notification)
 
-def clear():
 
-    reports.clear()
+def mark_all_read():
+    for notification in notifications:
+        notification["read"] = True
+
+
+def export_data():
+    return {
+        "reports": reports,
+        "routes": routes,
+        "notifications": notifications
+    }
